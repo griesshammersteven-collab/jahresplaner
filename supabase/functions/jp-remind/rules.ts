@@ -8,7 +8,9 @@ type Msg = { title: string; body: string };
 export const DEFAULT_TITLES: Record<string, string> = {
   sleep: 'Schlaf', water: 'Wasser & Essen', move: 'Training', paar: 'Paar-Challenges', focus: 'Top Fokus',
   habit: 'Gewohnheit der Woche', supps: 'Supplements', check: 'Checkliste', counter: 'Zähler',
+  calls: 'Anrufe', appts: 'Termine', deals: 'Abschlüsse', refs: 'Empfehlungen',
 };
+const FIRM_UNIT: Record<string, string> = { calls: 'Anrufen', appts: 'Terminen', deals: 'Abschlüssen', refs: 'Empfehlungen' };
 
 const parse = (k: string) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 const diff = (a: string, b: string) => Math.round((parse(b) - parse(a)) / 864e5);
@@ -58,6 +60,10 @@ function text(w: Widget, c: Ctx): string | null {
     case 'counter': {
       const v = d.c?.[w.id] || 0, g = cfg.goal || 1;
       return v < g ? `Noch ${num(g - v)} von ${num(g)} ${cfg.unit || ''}.`.replace(' .', '.') : null;
+    }
+    case 'calls': case 'appts': case 'deals': case 'refs': { // Firmen-Modus, wie counter
+      const v = d.c?.[w.id] || 0, g = cfg.goal || 1;
+      return v < g ? `Noch ${num(g - v)} von ${num(g)} ${FIRM_UNIT[w.type]}.` : null;
     }
     case 'paar': {
       const open = c.chals.filter((ch) => { const n = diff(ch.start, c.today); return n >= 0 && n < ch.len; })

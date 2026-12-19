@@ -33,14 +33,14 @@ Deno.serve(async (req) => {
   const settings = users.length ? must(await db.from('jp_user_docs').select('user_id,data').eq('id', 'settings').in('user_id', users)) as any[] : [];
 
   for (const { user_id: uid, data: S } of settings) try {
-    const widgets = ((S?.widgets || []) as Widget[]).filter((w) => w.on !== false && due(w.remind, nowMin));
+    const widgets = ((S?.widgets || []) as Widget[]).filter((w: any) => w.on !== false && (w.m !== 'f' || S?.firm?.on) && due(w.remind, nowMin));
     if (!widgets.length) continue;
     const days = weekDays(today);
     const docs = must(await db.from('jp_user_docs').select('id,data').eq('user_id', uid).in('id', days.map((d) => 'd' + d))) as any[];
     const week = Object.fromEntries(docs.map((d) => [d.id.slice(1), d.data]));
     let chals: any[] = [], plogs: any[] = [];
     if (widgets.some((w) => w.type === 'paar')) {
-      const m = must(await db.from('jp_members').select('household_id').eq('user_id', uid).maybeSingle()) as any;
+      const m = must(await db.from('jp_members').select('household_id').eq('user_id', uid).eq('kind', 'home').maybeSingle()) as any;
       if (m) {
         const hd = must(await db.from('jp_hh_docs').select('coll,id,data').eq('household_id', m.household_id).in('coll', ['chal', 'plog'])) as any[];
         chals = hd.filter((x) => x.coll === 'chal').map((x) => ({ ...x.data, id: x.id }));

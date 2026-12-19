@@ -86,3 +86,13 @@ Deno.test('kaputte Daten werfen nicht', () => {
   assertEquals(reminder(w('supps', { items: null }), ctx()), null);
   assertEquals(body(reminder(w('water', { goalL: 2, items: { x: 1 } }), ctx({ day: { wml: 2000 } }))), null);
 });
+Deno.test('Vertrieb: Rest bis Tagesziel, nichts bei erreicht', () => {
+  const units: Record<string, string> = { calls: 'Anrufen', appts: 'Terminen', deals: 'Abschlüssen', refs: 'Empfehlungen' };
+  const titles: Record<string, string> = { calls: 'Anrufe', appts: 'Termine', deals: 'Abschlüsse', refs: 'Empfehlungen' };
+  for (const t of Object.keys(units)) {
+    const r = reminder(w(t, { goal: 20 }, { id: t }), ctx({ day: { c: { [t]: 12 } } }));
+    assertEquals(body(r), `Noch 8 von 20 ${units[t]}.`);
+    assertEquals(r?.title, titles[t]);
+    assertEquals(reminder(w(t, { goal: 20 }, { id: t }), ctx({ day: { c: { [t]: 20 } } })), null);
+  }
+});
