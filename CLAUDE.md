@@ -6,22 +6,18 @@ Nutzung privat zu zweit: jede Person hat ein eigenes Konto, beide teilen sich ei
 ## Stand (19.12.2026)
 
 **Fertig und getestet:**
-- Code komplett, 2 Commits auf `main` (lokal, noch nicht gepusht)
+- Repo public auf GitHub, Pages live: https://griesshammersteven-collab.github.io/jahresplaner/ (deployt automatisch aus `main` / root)
 - E2E-Test gegen Supabase-Mock: 19/19 grün (`tests/e2e/run.js`)
 - RLS-Test auf lokalem Postgres 16: Fremde sehen nichts, anon darf nichts (`tests/rls-test.sql`)
 - **Supabase live eingerichtet** im Projekt `wochenkorb`: `supabase/schema.sql` ist ausgeführt, Tabellen, RLS, RPCs und Realtime-Publikation per SQL verifiziert. Danach separat angewendet: Migration `jp_revoke_internal_funcs` (ist auch in schema.sql nachgezogen).
+- Redirect-URL `…/jahresplaner/` in Supabase eingetragen (exakt, ohne `**`)
+- **Live-Test gegen echtes Supabase bestanden (19.12.):** Registrierung + Bestätigungs-Mail zurück in die App, Login, Haushalt, Beitritt per Code (zweites Konto auf iPhone Safari), Upsert (Insert und Update), `data->>date` gte/lte-Filter, Realtime (< 1 s, auch zwischen zwei Nutzern), Paar-Challenge anlegen/abhaken/beenden
+- Gefixt beim Live-Test: Hinweis bei Registrierung mit schon vorhandener E-Mail (Supabase schickt dann keine Mail, liefert User ohne `identities`); Paar-Challenge beenden löscht jetzt die Logs aller Mitglieder
+- Git-Autor lokal nicht konfiguriert: committen mit `git -c user.name=Steven -c user.email=noreply@users.noreply.github.com commit …`
 
-**Offen, in dieser Reihenfolge:**
-1. GitHub-Repo `griesshammersteven-collab/jahresplaner` anlegen bzw. prüfen. Es muss **Public** sein (GitHub Pages bei privaten Repos nur mit Pro). Die Cloud-Session konnte es nicht sehen: entweder privat, nicht angelegt oder Claude-GitHub-App ohne Zugriff.
-2. `git remote add origin https://github.com/griesshammersteven-collab/jahresplaner.git && git push -u origin main`
-3. GitHub Pages aktivieren: Settings → Pages → Deploy from branch → `main` / root. Ergebnis: https://griesshammersteven-collab.github.io/jahresplaner/
-4. Prüfen, ob in Supabase (wochenkorb) unter Authentication → URL Configuration → Redirect URLs die Pages-URL oben eingetragen ist (Steven sagt ja, nicht verifiziert).
-5. **Live-Test gegen echtes Supabase**, bisher nur gegen Mock getestet! Ablauf: Konto erstellen → Bestätigungs-Mail → Login → Haushalt anlegen → Code → zweites Konto tritt bei → Buchung und Paar-Challenge in beiden Browsern prüfen. Besonders prüfen:
-   - Realtime-Events kommen an (Filter `household_id=eq.<id>` auf `jp_hh_docs`)
-   - Filter `data->>date` mit `gte/lte` in PostgREST funktioniert (Budget-Buchungen pro Jahr)
-   - Upsert auf zusammengesetzte Primary Keys klappt
-   - Landet die Bestätigungs-Mail wieder in der App (detectSessionInUrl, Hash-Routing)?
-6. Aufs Handy installieren (iPhone Safari → Teilen → Zum Home-Bildschirm), mit Frau einrichten.
+**Offen:**
+1. Aufs Handy installieren (iPhone Safari → Teilen → Zum Home-Bildschirm), mit Frau einrichten.
+2. Push-Erinnerungen (Steven will: Benachrichtigung, wenn Sachen wie Trinken nicht abgehakt sind), in Planung.
 
 **Später / optional:**
 - **KI-Coach** (Steven: "erst ohne, später nach"). Code ist schon da (`runCoach` in app.js, Tab ausgeblendet, `sample=null`). Plan: Supabase Edge Function mit Anthropic-API-Key als Secret, die den Prompt annimmt; Client ruft sie mit dem User-JWT auf. Dann `sample` auf diese Funktion mappen, Nav-Link `#coach` und `'coach'` in `route()` wieder rein. Aktuelles Modell nehmen.
