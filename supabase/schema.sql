@@ -1,0 +1,176 @@
+-- Jahresplaner: Schema für das Supabase-Projekt "wochenkorb"
+-- Alles mit Präfix jp_, fasst keine bestehenden Tabellen an.
+-- Idempotent: kann mehrfach ausgeführt werden.
+
+-- 1) Tabellen -------------------------------------------------------------
+
+create table if not exists public.jp_households (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null default 'Zuhause' check (length(name) between 1 and 60),
+  join_code   text not null unique,
+  created_by  uuid not null references auth.users(id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.jp_members (
+  household_id uuid not null references public.jp_households(id) on delete cascade,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  joined_at    timestamptz not null default now(),
+  primary key (household_id, user_id)
+);
+-- Eine Person gehört zu genau einem Haushalt
+create unique index if not exists jp_members_one_household on public.jp_members(user_id);
+
+-- Private Daten pro Person: settings, d<YYYY-MM-DD>, m<YYYY-MM>
+create table if not exists public.jp_user_docs (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id         text not null check (id ~ '^[A-Za-z0-9_:.-]{1,64}$'),
+  data       jsonb not null default '{}'::jsonb check (pg_column_size(data) < 200000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+-- Gemeinsame Haushaltsdaten: plan/main, tx/<id>, chal/<id>, plog/<chal>_<user>
+create table if not exists public.jp_hh_docs (
+  household_id uuid not null references public.jp_households(id) on delete cascade,
+  coll         text not null check (coll in ('plan','tx','chal','plog')),
+  id           text not null check (id ~ '^[A-Za-z0-9_:.-]{1,128}$'),
+  data         jsonb not null default '{}'::jsonb check (pg_column_size(data) < 200000),
+  updated_by   uuid default auth.uid() references auth.users(id) on delete set null,
+  updated_at   timestamptz not null default now(),
+  primary key (household_id, coll, id)
+);
+create index if not exists jp_hh_docs_date on public.jp_hh_docs (household_id, coll, ((data->>'date')));
+
+-- 2) Helfer ---------------------------------------------------------------
+
+create or replace function public.jp_is_member(hh uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.jp_members m where m.household_id = hh and m.user_id = (select auth.uid()));
+$$;
+
+create or replace function public.jp_touch()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  if tg_table_name = 'jp_hh_docs' then new.updated_by := auth.uid(); end if;
+  return new;
+end $$;
+
+drop trigger if exists jp_user_docs_touch on public.jp_user_docs;
+create trigger jp_user_docs_touch before insert or update on public.jp_user_docs for each row execute function public.jp_touch();
+drop trigger if exists jp_hh_docs_touch on public.jp_hh_docs;
+create trigger jp_hh_docs_touch before insert or update on public.jp_hh_docs for each row execute function public.jp_touch();
+
+-- 3) Row Level Security -----------------------------------------------------
+
+alter table public.jp_households enable row level security;
+alter table public.jp_members    enable row level security;
+alter table public.jp_user_docs  enable row level security;
+alter table public.jp_hh_docs    enable row level security;
+
+drop policy if exists jp_households_read on public.jp_households;
+create policy jp_households_read on public.jp_households for select to authenticated using (public.jp_is_member(id));
+
+drop policy if exists jp_members_read on public.jp_members;
+create policy jp_members_read on public.jp_members for select to authenticated using (public.jp_is_member(household_id));
+
+drop policy if exists jp_user_docs_own on public.jp_user_docs;
+create policy jp_user_docs_own on public.jp_user_docs for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+drop policy if exists jp_hh_docs_member on public.jp_hh_docs;
+create policy jp_hh_docs_member on public.jp_hh_docs for all to authenticated
+  using (public.jp_is_member(household_id)) with check (public.jp_is_member(household_id));
+
+-- Kein Zugriff für anon, nur das Nötigste für eingeloggte Nutzer
+revoke all on public.jp_households, public.jp_members, public.jp_user_docs, public.jp_hh_docs from anon;
+revoke all on public.jp_households, public.jp_members from authenticated;
+grant select on public.jp_households, public.jp_members to authenticated;
+grant select, insert, update, delete on public.jp_user_docs, public.jp_hh_docs to authenticated;
+
+-- 4) RPCs: Haushalt anlegen, beitreten, abfragen, verlassen ----------------
+
+create or replace function public.jp_new_code()
+returns text language sql volatile set search_path = '' as $$
+  -- 48 Bit aus gen_random_uuid (kryptografischer Zufall), z.B. 7F3A-91C2-04BE
+  select upper(substr(h,1,4) || '-' || substr(h,5,4) || '-' || substr(h,9,4))
+  from (select replace(gen_random_uuid()::text, '-', '') as h) s;
+$$;
+
+create or replace function public.jp_create_household(p_name text default 'Zuhause')
+returns table (id uuid, name text, join_code text)
+language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); v_id uuid; v_code text;
+begin
+  if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+  if exists (select 1 from public.jp_members m where m.user_id = v_uid) then
+    raise exception 'already_member' using errcode = 'P0001';
+  end if;
+  v_code := public.jp_new_code();
+  insert into public.jp_households (name, join_code, created_by)
+    values (coalesce(nullif(trim(p_name), ''), 'Zuhause'), v_code, v_uid) returning jp_households.id into v_id;
+  insert into public.jp_members (household_id, user_id) values (v_id, v_uid);
+  return query select h.id, h.name, h.join_code from public.jp_households h where h.id = v_id;
+end $$;
+
+create or replace function public.jp_join_household(p_code text)
+returns table (id uuid, name text, join_code text)
+language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); v_id uuid; v_n int;
+begin
+  if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+  if exists (select 1 from public.jp_members m where m.user_id = v_uid) then
+    raise exception 'already_member' using errcode = 'P0001';
+  end if;
+  select h.id into v_id from public.jp_households h where h.join_code = upper(trim(p_code));
+  if v_id is null then
+    perform pg_sleep(1); -- bremst Durchprobieren
+    raise exception 'bad_code' using errcode = 'P0001';
+  end if;
+  select count(*) into v_n from public.jp_members m where m.household_id = v_id;
+  if v_n >= 6 then raise exception 'household_full' using errcode = 'P0001'; end if;
+  insert into public.jp_members (household_id, user_id) values (v_id, v_uid);
+  return query select h.id, h.name, h.join_code from public.jp_households h where h.id = v_id;
+end $$;
+
+create or replace function public.jp_my_household()
+returns table (id uuid, name text, join_code text, members int)
+language sql stable security definer set search_path = '' as $$
+  select h.id, h.name, h.join_code, (select count(*)::int from public.jp_members x where x.household_id = h.id)
+  from public.jp_households h join public.jp_members m on m.household_id = h.id
+  where m.user_id = (select auth.uid());
+$$;
+
+create or replace function public.jp_new_join_code()
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_code text := public.jp_new_code();
+begin
+  update public.jp_households h set join_code = v_code
+  where h.id = (select m.household_id from public.jp_members m where m.user_id = auth.uid());
+  if not found then raise exception 'no_household' using errcode = 'P0001'; end if;
+  return v_code;
+end $$;
+
+create or replace function public.jp_leave_household()
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  delete from public.jp_members m where m.user_id = auth.uid() returning m.household_id into v_id;
+  if v_id is not null and not exists (select 1 from public.jp_members m where m.household_id = v_id) then
+    delete from public.jp_households h where h.id = v_id;
+  end if;
+end $$;
+
+revoke all on function public.jp_is_member(uuid), public.jp_new_code(), public.jp_create_household(text),
+  public.jp_join_household(text), public.jp_my_household(), public.jp_new_join_code(), public.jp_leave_household(), public.jp_touch()
+  from public, anon;
+grant execute on function public.jp_is_member(uuid), public.jp_create_household(text), public.jp_join_household(text),
+  public.jp_my_household(), public.jp_new_join_code(), public.jp_leave_household() to authenticated;
+
+-- 5) Realtime: Änderungen der Partnerin live ins Handy ----------------------
+
+do $$ begin
+  begin alter publication supabase_realtime add table public.jp_hh_docs;  exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.jp_user_docs; exception when duplicate_object then null; end;
+end $$;

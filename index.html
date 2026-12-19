@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d0c0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jahresplaner">
+<title>Jahresplaner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg"></div>
+<div class="app">
+<nav id="nav">
+ <div class="brand"><span class="mark">J</span>Jahresplaner</div>
+ <a href="#heute" data-v="heute"><i data-i="sun"></i>Heute</a>
+ <a href="#budget" data-v="budget"><i data-i="wallet"></i>Budget</a>
+ <a href="#challenges" data-v="challenges"><i data-i="trophy"></i>Challenges</a>
+ <a href="#jahr" data-v="jahr"><i data-i="grid"></i>Jahr</a>
+ <div class="side" id="sync">Lädt…</div>
+</nav>
+<main>
+<header class="top">
+ <div class="hello"><h1 id="hi">Hallo</h1></div>
+ <div class="pager"><button class="ib" data-a="prev" aria-label="Vorheriger Tag"><i data-i="left"></i></button><b id="date"></b><button class="ib" data-a="next" aria-label="Nächster Tag"><i data-i="right"></i></button><button class="chip" id="todayBtn" data-a="today" hidden>Heute</button></div>
+ <div class="ring" title="Tages-Score"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" style="stroke:var(--soft)" stroke-width="6"/><circle id="ringArc" cx="32" cy="32" r="27" fill="none" style="stroke:var(--acc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"/></svg><b class="dot" id="ringVal">0</b><small>Score</small></div>
+ <button class="ib" data-a="look" aria-label="Design und Profil"><i data-i="gear"></i></button>
+</header>
+
+<section class="sec" id="v-heute">
+ <div class="row" style="margin-bottom:12px"><span class="mut" id="editHint">Tippe aufs Zahnrad eines Widgets, um es einzustellen.</span><button class="chip" data-a="edit" id="editBtn" style="flex:none"><i data-i="grid"></i>Anpassen</button></div>
+ <div class="grid" id="tgrid"></div>
+</section>
+
+<section class="sec" id="v-budget">
+<div class="pager" style="margin:-6px 0 14px"><button class="ib" data-a="mprev" aria-label="Vorheriger Monat"><i data-i="left"></i></button><b id="bMonth" style="font-size:20px"></b><button class="ib" data-a="mnext" aria-label="Nächster Monat"><i data-i="right"></i></button></div>
+<div class="grid">
+ <div class="card wide banner" id="migr" hidden><h2><i data-i="wallet"></i>Bisheriges Budget übernehmen?</h2>
+  <p class="mut" style="margin-top:0">Du hast schon Einnahmen, Fixkosten oder Buchungen aus der Einzelversion. Das Budget ist jetzt ein gemeinsames Haushaltsbudget. Sollen deine Daten dort hinein?</p>
+  <div class="row"><button class="btn" data-a="migr" style="flex:none">Ja, übernehmen</button><button class="btn ghost" data-a="migrNo" style="flex:none">Nein, neu starten</button></div></div>
+
+ <div class="card wide"><h2><i data-i="wallet"></i>Frei diesen Monat<span class="pill" id="bPill"></span></h2>
+  <div id="bHero"></div>
+  <p class="note"><b>Gemeinsames Haushaltsbudget:</b> Alle in eurem Haushalt sehen dieses Budget und buchen mit. Alles unter „Heute", „Challenges" (außer Paar-Challenges) und „Jahr" bleibt privat.</p></div>
+
+ <div class="card"><h2><i data-i="plus"></i>Ausgabe erfassen</h2>
+  <form id="txForm">
+   <input id="txAmt" class="amt dot" inputmode="decimal" placeholder="0,00 €" aria-label="Betrag">
+   <div class="cats" id="txCats"></div>
+   <div class="row"><input type="text" id="txNote" placeholder="Wofür? (optional)"><input type="date" id="txDate" aria-label="Datum" style="flex:0 1 160px"></div>
+   <button class="btn" style="width:100%;margin-top:10px">Speichern</button>
+   <p class="note" id="nameHint" hidden>Trag oben im Zahnrad-Menü deinen Namen ein, dann seht ihr bei jeder Buchung, wer sie gemacht hat.</p>
+  </form></div>
+
+ <div class="card"><h2><i data-i="grid"></i>Kategorien</h2><div id="bCats"></div></div>
+
+ <div class="card"><h2><i data-i="note"></i>Buchungen<span class="pill" id="txCount"></span></h2><div id="txList"></div></div>
+
+ <div class="card"><h2><i data-i="chart"></i>Ausgaben im Jahr</h2><div class="bars" id="bYear"></div><div class="note" id="bYearNote"></div></div>
+
+ <div class="card wide" id="plan"><h2><i data-i="gear"></i>Monatsplan</h2>
+  <p class="mut" style="margin-top:0">Gilt für jeden Monat und für euch beide.</p>
+  <div class="grid">
+   <div><h3>Einnahmen</h3><div id="pIn"></div><button class="chip" data-a="addIn"><i data-i="plus"></i>Einnahme</button></div>
+   <div><h3>Fixkosten</h3><div id="pFix"></div><button class="chip" data-a="addFix"><i data-i="plus"></i>Fixkosten</button></div>
+   <div><h3>Kategorie-Budgets</h3><div id="pCat"></div><button class="chip" data-a="addCat"><i data-i="plus"></i>Kategorie</button></div>
+   <div><h3>Sparziel pro Monat</h3><input id="pSave" inputmode="decimal" placeholder="0 €"><p class="note">Wird vom freien Geld abgezogen, bevor „frei pro Tag" berechnet wird.</p></div>
+  </div></div>
+</div>
+</section>
+
+<section class="sec" id="v-challenges">
+<div class="grid">
+ <div class="card wide"><h2><i data-i="heart"></i>Paar-Challenges<span class="pill" id="cpPill"></span></h2>
+  <p class="mut" style="margin-top:0">Gemeinsam durchziehen. Ihr seht, wer heute schon abgehakt hat. Ein Tag zählt fürs Team, wenn ihr beide abgehakt habt.</p>
+  <div id="cpActive"></div>
+  <div id="cpNew"><div class="cat">Zusammen starten</div><div id="cpCat"></div>
+  <form class="row" id="cpForm" style="margin-top:14px"><input type="text" id="cpTitle" placeholder="Eigene Paar-Challenge, z.B. 30 Tage Date-Night-Ritual"><input type="number" id="cpDays" min="3" max="100" value="21" aria-label="Tage" style="flex:0 1 90px"><button class="btn" style="flex:none">Starten</button></form></div></div>
+ <div class="card wide"><h2><i data-i="trophy"></i>Deine Challenges<span class="pill" id="chPill"></span></h2>
+  <p class="mut" style="margin-top:0">5 bis 30 Tage. Ein verpasster Tag kostet einen Joker, nie einen Reset.</p>
+  <div id="chActive"></div></div>
+ <div class="card wide"><h2><i data-i="plus"></i>Neue eigene Challenge</h2>
+  <div id="chCat"></div>
+  <form class="row" id="chForm" style="margin-top:14px"><input type="text" id="chTitle" placeholder="Eigene Challenge, z.B. 30 Tage kalt duschen"><input type="number" id="chDays" min="3" max="100" value="21" aria-label="Tage" style="flex:0 1 90px"><button class="btn" style="flex:none">Starten</button></form></div>
+</div>
+</section>
+
+<section class="sec" id="v-jahr">
+<div class="grid">
+ <div class="card wide"><h2><i data-i="grid"></i><span id="yTitle">Dein Jahr</span><span class="pill" id="yPill"></span></h2>
+  <div class="scroll"><div class="months" id="yMonths"></div><div class="year" id="year"></div></div>
+  <div class="stats" id="yStats"></div></div>
+ <div class="card"><h2><i data-i="chart"></i>Letzte 7 Tage</h2><div class="bars" id="wBars"></div></div>
+ <div class="card"><h2><i data-i="flame"></i>So zählt der Score</h2>
+  <p class="mut" style="margin:0">Jedes Widget mit „Zählt zum Tages-Score" fließt ein: Ziele erreicht, Checkboxen abgehakt, Zähler gefüllt. Training zählt nur an deinen Trainingstagen. Tippe auf einen Tag im Raster, um ihn zu öffnen.</p></div>
+</div>
+</section>
+
+<section class="sec" id="v-coach">
+<div class="grid">
+ <div class="card wide"><h2><i data-i="spark"></i>Dein KI-Coach</h2>
+  <p class="mut" style="margin-top:0">Liest deine Widgets, die letzten 7 Tage, Challenges und das Haushaltsbudget und gibt dir ein ehrliches Feedback.</p>
+  <div class="row" id="coachBtns" style="margin-bottom:14px"><button class="btn" data-a="coach" data-k="check">Tages-Check</button><button class="btn ghost" data-a="coach" data-k="plan">Plan für morgen</button><button class="btn ghost" data-a="coach" data-k="train">Trainings-Check</button><button class="btn ghost" data-a="coach" data-k="money">Budget-Check</button></div>
+  <div class="coach" id="coachOut"></div>
+  <p class="note">Kein medizinischer oder finanzieller Rat.</p></div>
+</div>
+</section>
+</main>
+</div>
+
+<dialog id="look">
+ <h2 style="margin:0 0 10px">Design &amp; Profil</h2>
+ <label class="f">Dein Name<input type="text" id="nameIn" placeholder="z.B. Steven"></label>
+ <div class="f" style="margin-top:16px">Design</div>
+ <div class="designs" id="designs"></div>
+ <label class="f">Glas-Unschärfe<input type="range" id="blurIn" min="0" max="40"></label>
+ <p class="note">Design, Name und Widgets gelten nur für dich. Deine Partnerin oder dein Partner stellt sich ein eigenes ein.</p>
+ <p class="note">Als App aufs Handy: iPhone in Safari „Teilen" → „Zum Home-Bildschirm“, Android in Chrome Menü → „App installieren“.</p>
+ <div class="f" style="margin-top:16px">Haushalt &amp; Konto</div>
+ <div id="hhBox"></div>
+ <p class="note" id="sync2"></p>
+ <button class="btn" style="width:100%;margin-top:8px" data-a="lookClose">Fertig</button>
+</dialog>
+
+<dialog id="wdlg"><div id="wbody"></div></dialog>
+
+<div class="gate" id="gate" hidden>
+ <div class="gcard">
+  <div class="brand"><span class="mark">J</span>Jahresplaner</div>
+  <form id="gLogin" hidden>
+   <h2>Dein Jahr. Euer Budget.</h2>
+   <p class="mut" style="margin:0">Melde dich an, dann synchronisiert alles zwischen deinen Geräten und mit deiner Partnerin oder deinem Partner.</p>
+   <input type="email" id="gMail" autocomplete="username" placeholder="E-Mail" required>
+   <input type="password" id="gPass" autocomplete="current-password" placeholder="Passwort" minlength="6" required>
+   <button class="btn" data-m="login">Anmelden</button>
+   <div class="or">neu hier?</div>
+   <button class="btn ghost" data-m="signup">Konto erstellen</button>
+   <button class="linkbtn" type="button" id="gForgot">Passwort vergessen?</button>
+  </form>
+  <form id="gHH" hidden>
+   <h2>Euer Haushalt</h2>
+   <p class="mut" style="margin:0" id="gWho"></p>
+   <div class="f">Neu starten</div>
+   <input type="text" id="gHName" placeholder="Name, z.B. Familie G." maxlength="60">
+   <button class="btn" data-m="create">Haushalt anlegen</button>
+   <div class="or">oder</div>
+   <div class="f">Du hast einen Code bekommen?</div>
+   <input type="text" id="gCode" class="dot" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false">
+   <button class="btn ghost" data-m="join">Beitreten</button>
+   <button class="linkbtn" type="button" id="gOut">Abmelden</button>
+  </form>
+  <form id="gReset" hidden>
+   <h2>Neues Passwort</h2>
+   <input type="password" id="gNew" autocomplete="new-password" placeholder="Neues Passwort (mind. 8 Zeichen)" minlength="8" required>
+   <button class="btn">Speichern</button>
+  </form>
+  <div id="gOff" hidden>
+   <h2>Gerade offline</h2>
+   <p class="mut" id="gOffMsg">Der Server ist nicht erreichbar. Prüfe deine Verbindung.</p>
+   <button class="btn" type="button" id="gRetry">Nochmal versuchen</button>
+   <button class="linkbtn" type="button" id="gOut2">Abmelden</button>
+  </div>
+  <p class="note" id="gMsg" role="status"></p>
+ </div>
+</div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
