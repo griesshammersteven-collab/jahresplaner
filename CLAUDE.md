@@ -22,6 +22,7 @@ Nutzung privat zu zweit: jede Person hat ein eigenes Konto, beide teilen sich ei
 3. **Sport-Reiter (Hometrainer)**: live. Persönliche Vorgaben (Gesundheit, Umfang) stehen nur in `HANDOFF.local.md`, nie ins öffentliche Repo.
 4. **Firmen-Modus "Vertrieb & Beratung"** (19.12.): Umschalter Privat/Firma, Zähler Anrufe/Termine/Abschlüsse/Empfehlungen, Reiter Provision (privat), Firma per Code mit Rangliste und Team-Wochenziel. DB-Migration `jp_firm_mode` und jp-remind v3 sind live. Spec/Plan: `docs/superpowers/*/2026-12-19-vertrieb*`.
 5. **Branche "Handwerk & Einzelunternehmer"** im Firmen-Modus: Stunden, Nachfassen, Umsatz, Firmen-Fokus, Büro-Checkliste, Reiter Angebote mit Angebotsrechner (Positionen, Katalog, Briefkopf mit Logo, PDF über den Druckdialog). Spec/Plan: `docs/superpowers/*/2026-12-19-handwerk*`.
+6. **Kalender-Widget**: Monatsübersicht, Termine privat/Haushalt/Firma, Wiederholung, Push vorher, Import per geheimem iCal-Link (Edge Function `jp-ics`), Export als Abo-Link (`jp-cal-feed`). Spec/Plan: `docs/superpowers/*/2026-12-19-kalender*`.
 
 **Später / optional:**
 - **KI-Coach** (Steven: "erst ohne, später nach"). Code ist schon da (`runCoach` in app.js, Tab ausgeblendet, `sample=null`). Plan: Supabase Edge Function mit Anthropic-API-Key als Secret, die den Prompt annimmt; Client ruft sie mit dem User-JWT auf. Dann `sample` auf diese Funktion mappen, Nav-Link `#coach` und `'coach'` in `route()` wieder rein. Aktuelles Modell nehmen.
@@ -45,6 +46,7 @@ Statische PWA, **kein Build-Schritt**, keine Runtime-Dependencies außer den mit
 | `tests/` | E2E (Playwright + Supabase-Mock) und RLS-Tests |
 | `tools/make-icons.js` | Rendert `icons/*.png` aus `icons/icon.svg` |
 | `tools/make-vapid.js` | Erzeugt ein VAPID-Schlüsselpaar (Public → `config.js`, Private nur in den Vault) |
+| `cal.js` | Kalender: `occurrences` (Wiederholungen), `monthGrid`, `reminderAt`, `toICS`. Kopie in `supabase/functions/jp-cal-feed/cal.js` (Test prüft Gleichheit), Termin-Logik auch in `jp-remind/rules.ts`. Test: `node tests/cal.test.js` |
 | `offer.js` | Angebotsrechner: `totals` (Cent-Rundung, MwSt auf Netto nach Rabatt), `nextNo`, `followDue`, `monthRevenue`, `countByDay`. Test: `node tests/offer.test.js` |
 | `firm.js` | Firmen-Modus: Abschlüsse (`addDeal/removeDeal/dealsAfterMinus`), Provision (`provOf/monthDeals`), Quoten. Test: `node tests/firm.test.js` |
 | `supabase/functions/jp-remind/` | Edge Function für Push-Erinnerungen. `rules.ts` = Kopie von `wScore()` aus app.js, bei Änderungen dort nachziehen. Test: `deno test supabase/functions/jp-remind/rules_test.ts` |
@@ -73,6 +75,7 @@ Pfade der App → Tabellen (Mapping in `store.js`):
 - Firma = Zeile in `jp_households` mit `kind='firm'` (Haushalt: `'home'`, FK `(household_id, kind)` sichert die Art der Mitgliedschaft). RPCs `jp_create_team`, `jp_join_team`, `jp_my_team`, `jp_new_team_code`, `jp_leave_team`, max. 20 Mitglieder. Beide teilen sich die internen `jp_g_*`-Funktionen (für Nutzer gesperrt). Eine Person = höchstens ein Haushalt + eine Firma
 - Firmen-Modus im Client: `settings.firm = {on, goal, sparten[]}`, Firmen-Widgets in `widgets[]` mit `m:'f'`, Abschlüsse im Tagesdoc als `deals:[{a,s,ts}]` (privat). Aktiver Modus pro Gerät in `localStorage['jp-mode']`. Zweiter Store `makeDb(sb, uid, teamId, {userDocs:false})`
 - Branche: `settings.firm.branch` = `'sales'` (Standard) oder `'craft'`. Widgets mit `br` (im WT-Typ oder am Widget) erscheinen nur in ihrer Branche. Handwerk: `settings.firm.biz` (Briefkopf, Stundensatz, Aufschlag, Anfahrt, Steuer, Gültigkeit, Nachfassen, Texte), Angebote als private Docs `o<id>`, Leistungskatalog `katalog`, Logo `logo` (≤ 40 KB, weil der User-Snapshot alle Docs lädt), Firmen-Fokus im Tagesdoc als `ffocus[]`. Team-Stats Handwerk: `hours`, `offers`, `orders` (nur Anzahlen)
+- Kalender: private Termine `jp_user_docs` `e<id>`, gemeinsame `jp_hh_docs coll='cal'` (Haushalt bzw. Firma), iCal-Links privat in `settings.calSrc`, Import nur lokal (`localStorage['jp-ics:<uid>']`). Abo-Token in `jp_cal_feeds` (nur RPC `jp_cal_feed_token`/`jp_cal_feed_rotate`, Function liest mit Service-Key). Push-Tag `ev:<id>:<datum>` öffnet `#d=<datum>`. `jp-ics` nur Google/iCloud/Outlook (Allowlist), Tests lokal mit `deno test --node-modules-dir=auto supabase/functions/jp-ics/`
 - Push-Erinnerungen: Uhrzeit pro Widget als `remind: "HH:MM"` in `settings.widgets[]`. Geräte in `jp_push_subs` (RLS: nur eigene), schon gesendete in `jp_push_sent` (nur Server). `pg_cron`-Job `jp-remind` ruft alle 5 Min die Edge Function (Header `x-jp-secret`), Zeitzone Europe/Berlin, 10-Min-Fenster. Schlüssel im Vault (`jp_vapid_public`, `jp_vapid_private`, `jp_cron_secret`), gelesen über `jp_push_config()` (nur service_role). Gerät-Marker im Client: `localStorage['jp-push-ep']`. **Notbremse:** `select cron.unschedule('jp-remind');` Manuell testen: POST mit Secret und Body `{"at":"20:00"}`.
 - Sync: Snapshot beim Abonnieren, bei Realtime-Event (debounced 250 ms), bei `visibilitychange`/`online`, sonst Poll alle 30 s
 - Lokaler Cache: `localStorage['jp1:<uid>']` = {S, D, M, H, HHI}, `jp1:last` = letzte uid. Logout löscht alle `jp1:*`-Keys
@@ -97,7 +100,7 @@ npm i -g playwright  # falls nicht vorhanden, plus: npx playwright install chrom
 node tests/e2e/run.js                          # Screenshots landen in tests/e2e/out/
 
 # Unit-Tests
-node tests/stat.test.js && node tests/firm.test.js && node tests/offer.test.js && node tests/sport.test.js
+node tests/stat.test.js && node tests/firm.test.js && node tests/offer.test.js && node tests/cal.test.js && node tests/sport.test.js
 
 # RLS auf lokalem Postgres (mit Supabase-Auth-Nachbau). Ohne Postgres geht auch PGlite (npm @electric-sql/pglite) mit einem kleinen psql-Ersatz
 psql -f tests/rls-prelude.sql && psql -f supabase/schema.sql && psql -f tests/rls-test.sql

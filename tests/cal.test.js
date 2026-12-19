@@ -49,4 +49,5 @@ t('toICS', () => {
   for (const line of s.split('\r\n')) assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'zu lang: ' + line);
   assert.ok(s.includes('UID:e1@jahresplaner') && s.includes('DTSTAMP:20261219T120000Z'));
 });
+t('Kopie in der Edge Function ist aktuell', () => { const fs = require('fs'), r = (f) => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8').replace(/\r/g, ''); assert.strictEqual(r('supabase/functions/jp-cal-feed/cal.js'), r('cal.js')); });
 console.log(n + ' Tests ok');
