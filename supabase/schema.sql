@@ -30,10 +30,10 @@ create table if not exists public.jp_user_docs (
   primary key (user_id, id)
 );
 
--- Gemeinsame Haushaltsdaten: plan/main, tx/<id>, chal/<id>, plog/<chal>_<user>
+-- Gemeinsame Haushaltsdaten: plan/main, tx/<id>, chal/<id>, plog/<chal>_<user>, stat/<user>_<datum> (Vergleichswerte)
 create table if not exists public.jp_hh_docs (
   household_id uuid not null references public.jp_households(id) on delete cascade,
-  coll         text not null check (coll in ('plan','tx','chal','plog')),
+  coll         text not null check (coll in ('plan','tx','chal','plog','stat')),
   id           text not null check (id ~ '^[A-Za-z0-9_:.-]{1,128}$'),
   data         jsonb not null default '{}'::jsonb check (pg_column_size(data) < 200000),
   updated_by   uuid default auth.uid() references auth.users(id) on delete set null,
@@ -243,3 +243,7 @@ grant execute on function public.jp_push_config() to service_role;
 --     'x-jp-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'jp_cron_secret')),
 --   body := '{}'::jsonb, timeout_milliseconds := 20000) $$);
 -- Notbremse: select cron.unschedule('jp-remind');
+
+-- 8) Vergleich im Widget: coll 'stat' (bestehende Tabellen bekommen den erweiterten Check auch nachträglich)
+alter table public.jp_hh_docs drop constraint if exists jp_hh_docs_coll_check;
+alter table public.jp_hh_docs add constraint jp_hh_docs_coll_check check (coll in ('plan','tx','chal','plog','stat'));
