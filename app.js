@@ -683,7 +683,10 @@ const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.c
 async function pushOn(){
  if(await Notification.requestPermission()!=='granted')return;
  const reg=await navigator.serviceWorker.ready;
- const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(CFG.vapid)});
+ let sub=await reg.pushManager.getSubscription();
+ // Abo ohne eigenen Marker stammt von einem anderen Konto auf diesem Gerät (z.B. Offline-Logout): erst weg damit
+ if(sub&&!localStorage.getItem('jp-push-ep')){await sub.unsubscribe().catch(()=>{});sub=null}
+ sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(CFG.vapid)});
  const j=sub.toJSON();
  const{error}=await sb.from('jp_push_subs').upsert({endpoint:j.endpoint,user_id:me,p256dh:j.keys.p256dh,auth:j.keys.auth,ua:navigator.userAgent.slice(0,120)});
  if(error)throw error;

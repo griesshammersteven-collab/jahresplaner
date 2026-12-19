@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   out.users = users.length;
   const settings = users.length ? must(await db.from('jp_user_docs').select('user_id,data').eq('id', 'settings').in('user_id', users)) as any[] : [];
 
-  for (const { user_id: uid, data: S } of settings) {
+  for (const { user_id: uid, data: S } of settings) try {
     const widgets = ((S?.widgets || []) as Widget[]).filter((w) => w.on !== false && due(w.remind, nowMin));
     if (!widgets.length) continue;
     const days = weekDays(today);
@@ -56,14 +56,14 @@ Deno.serve(async (req) => {
     for (const id of pickNew([...msgs.keys()], ins.map((r) => r.widget_id))) {
       const m = msgs.get(id)!, payload = JSON.stringify({ ...m, tag: id, url: './#heute' });
       for (const s of subs.filter((s) => s.user_id === uid)) {
-        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600 }); out.sent++; }
+        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, timeout: 10000 }); out.sent++; }
         catch (e: any) {
           if (e?.statusCode === 404 || e?.statusCode === 410) { await db.from('jp_push_subs').delete().eq('endpoint', s.endpoint); out.gone++; }
           else { out.errors++; console.error('push', e?.statusCode, e?.body || e?.message); }
         }
       }
     }
-  }
+  } catch (e: any) { out.errors++; console.error('user', uid, e?.message); } // ein kaputter Datensatz stoppt nicht den Lauf für alle
   const cut = new Date(Date.parse(today) - 7 * 864e5).toISOString().slice(0, 10);
   await db.from('jp_push_sent').delete().lt('day', cut);
   return Response.json(out);

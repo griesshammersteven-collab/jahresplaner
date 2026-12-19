@@ -188,6 +188,22 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.evaluate(() => Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true }));
   await A.page.click('[data-a=look]'); await wait(200);
   ok((await A.page.textContent('#pushBox')).includes('Auf diesem Gerät erlauben'), 'Look-Dialog zeigt "Auf diesem Gerät erlauben"');
+  // Gerät hat noch ein Push-Abo vom vorherigen Konto (z.B. Offline-Logout): muss vor dem neuen Abo weg
+  await A.page.evaluate(() => {
+    window.__unsub = 0;
+    const old = { endpoint: 'https://fcm.googleapis.com/fcm/send/alt', unsubscribe: async () => { window.__unsub++; return true; } };
+    const neu = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/neu', keys: { p256dh: 'p', auth: 'a' } }) };
+    let cur = old;
+    Notification.requestPermission = async () => 'granted';
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: {
+      getSubscription: async () => cur, subscribe: async () => (cur = neu) } }), getRegistration: async () => undefined } });
+  });
+  await A.page.click('#pushOn'); await wait(500);
+  ok(await A.page.evaluate(() => window.__unsub) === 1, 'Altes Push-Abo eines anderen Kontos wird vorher abgemeldet');
+  ok(DB.ps['https://fcm.googleapis.com/fcm/send/neu']?.user_id === DB.sess.steven, 'Neues Gerät in jp_push_subs gespeichert');
+  await A.page.evaluate(() => Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true }));
+  await A.page.click('[data-a=lookClose]'); await A.page.click('[data-a=look]'); await wait(200);
+  ok((await A.page.textContent('#pushBox')).includes('Aktiv auf diesem Gerät'), 'Danach: "Aktiv auf diesem Gerät"');
   await A.page.click('[data-a=lookClose]');
   await B.page.click('[data-a=look]'); await wait(200);
   ok((await B.page.textContent('#pushBox')).includes('blockiert'), 'Blockierte Benachrichtigungen: Hinweis statt Button');

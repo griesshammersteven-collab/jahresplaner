@@ -179,7 +179,7 @@ end $$;
 -- 6) Push-Erinnerungen ---------------------------------------------------------
 -- Geräte, die Push bekommen (pro Person beliebig viele). Die Edge Function jp-remind liest sie mit dem Service-Key.
 create table if not exists public.jp_push_subs (
-  endpoint   text primary key check (endpoint ~ '^https://' and length(endpoint) < 1000),
+  endpoint   text primary key,
   user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
   p256dh     text not null check (length(p256dh) < 200),
   auth       text not null check (length(auth) < 100),
@@ -187,6 +187,22 @@ create table if not exists public.jp_push_subs (
   created_at timestamptz not null default now()
 );
 create index if not exists jp_push_subs_user on public.jp_push_subs (user_id);
+-- Nur echte Push-Dienste (sonst könnte ein fremdes Konto den Lauf mit hängenden Adressen ausbremsen), max. 5 Geräte pro Person
+alter table public.jp_push_subs drop constraint if exists jp_push_subs_endpoint_check;
+alter table public.jp_push_subs drop constraint if exists jp_push_subs_endpoint_host;
+alter table public.jp_push_subs add constraint jp_push_subs_endpoint_host check (
+  length(endpoint) < 1000 and endpoint ~ '^https://(fcm\.googleapis\.com|web\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)/');
+create or replace function public.jp_push_subs_cap()
+returns trigger language plpgsql set search_path = '' as $
+begin
+  if (select count(*) from public.jp_push_subs s where s.user_id = new.user_id and s.endpoint <> new.endpoint) >= 5 then
+    raise exception 'jp_push_subs: max. 5 Geräte pro Person';
+  end if;
+  return new;
+end $;
+revoke all on function public.jp_push_subs_cap() from public, anon, authenticated;
+drop trigger if exists jp_push_subs_cap on public.jp_push_subs;
+create trigger jp_push_subs_cap before insert or update on public.jp_push_subs for each row execute function public.jp_push_subs_cap();
 
 -- Schon verschickte Erinnerungen (verhindert Doppelte). Nur der Server schreibt hier.
 create table if not exists public.jp_push_sent (
@@ -219,3 +235,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.jp_push_config() from public, anon, authenticated;
 grant execute on function public.jp_push_config() to service_role;
+
+-- 7) Zeitplan für jp-remind (einmalig per SQL angelegt, Secret kommt aus dem Vault) ------
+-- select cron.schedule('jp-remind', '*/5 * * * *', $$ select net.http_post(
+--   url := 'https://lmzwbbmwnlbcmbymnxus.supabase.co/functions/v1/jp-remind',
+--   headers := jsonb_build_object('content-type','application/json',
+--     'x-jp-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'jp_cron_secret')),
+--   body := '{}'::jsonb, timeout_milliseconds := 20000) $$);
+-- Notbremse: select cron.unschedule('jp-remind');

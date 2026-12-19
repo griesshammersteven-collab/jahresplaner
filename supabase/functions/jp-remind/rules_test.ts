@@ -80,3 +80,9 @@ Deno.test('weekDays: Montag bis heute', () => {
   assertEquals(weekDays('2026-12-19'), ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']);
   assertEquals(weekDays('2026-12-14'), ['2026-12-14']);
 });
+Deno.test('kaputte Daten werfen nicht', () => {
+  assertEquals(reminder(w('paar', {}), ctx({ chals: [{ id: 'x', title: 'ohne Start', len: 7 }] })), null);
+  assertEquals(reminder(w('check', { items: 'kein Array' }), ctx()), null);
+  assertEquals(reminder(w('supps', { items: null }), ctx()), null);
+  assertEquals(body(reminder(w('water', { goalL: 2, items: { x: 1 } }), ctx({ day: { wml: 2000 } }))), null);
+});

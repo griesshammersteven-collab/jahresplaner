@@ -48,13 +48,13 @@ reset role; drop table public.t;
 select 'Endstand' as test, coll, id, data from public.jp_hh_docs order by id;
 -- Push-Erinnerungen: eigene Subscriptions, jp_push_sent nur für den Server
 begin; set local role authenticated; select set_config('request.jwt.claim.sub', :'A', true);
-insert into public.jp_push_subs(endpoint,p256dh,auth) values ('https://push.example/a','k','s');
+insert into public.jp_push_subs(endpoint,p256dh,auth) values ('https://fcm.googleapis.com/fcm/send/a','k','s');
 select 'A sieht eigene subs (1):' as test, count(*) from public.jp_push_subs;
 commit;
 begin; set local role authenticated; select set_config('request.jwt.claim.sub', :'B', true);
 select 'B sieht A subs (0):' as test, count(*) from public.jp_push_subs;
 delete from public.jp_push_subs; select 'B delete A sub (0 rows), A hat noch:' as test;
-insert into public.jp_push_subs(endpoint,user_id,p256dh,auth) values ('https://push.example/b', :'A','k','s');
+insert into public.jp_push_subs(endpoint,user_id,p256dh,auth) values ('https://fcm.googleapis.com/fcm/send/b', :'A','k','s');
 commit;
 begin; set local role authenticated; select set_config('request.jwt.claim.sub', :'A', true);
 select 'A subs nach B-Angriff (1):' as test, count(*) from public.jp_push_subs;
@@ -65,4 +65,7 @@ select 'A schreibt push_sent ->' as test; insert into public.jp_push_sent values
 commit;
 begin; set local role anon;
 select 'anon subs ->' as test; select count(*) from public.jp_push_subs;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub', :'A', true);
+select 'A fremder Push-Host ->' as test; insert into public.jp_push_subs(endpoint,p256dh,auth) values ('https://evil.example/x','k','s');
 commit;

@@ -41,6 +41,7 @@ self.addEventListener('notificationclick', (e) => {
   // Nur eigene Fenster: auf github.io teilen sich mehrere Apps denselben Origin.
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
     const w = ws.find((x) => x.url.startsWith(scope));
-    return w ? w.navigate(target).then((n) => (n || w).focus()) : clients.openWindow(target);
+    // focus() zuerst; navigate() kann bei nicht kontrollierten Fenstern (und evtl. iOS) scheitern, dann neu öffnen
+    return w ? w.focus().then((f) => (f || w).navigate(target)).catch(() => clients.openWindow(target)) : clients.openWindow(target);
   }));
 });

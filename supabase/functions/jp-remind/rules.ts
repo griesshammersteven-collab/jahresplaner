@@ -71,7 +71,8 @@ function text(w: Widget, c: Ctx): string | null {
 
 export function reminder(w: Widget, c: Ctx): Msg | null {
   if (w.on === false) return null;
-  const body = text(w, c);
+  let body: string | null;
+  try { body = text(w, c); } catch { return null; } // kaputte Widget-/Challenge-Daten: keine Erinnerung statt Abbruch des ganzen Laufs
   return body ? { title: w.title || DEFAULT_TITLES[w.type] || 'Jahresplaner', body } : null;
 }
 
