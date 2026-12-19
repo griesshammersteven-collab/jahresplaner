@@ -516,6 +516,46 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   ok(['calls', 'appts', 'deals', 'refs'].every((x) => idsS.includes(x)) && !idsS.includes('hours') && !idsS.includes('office') && cb2 === callsBefore, 'Zurück auf Vertrieb: Widgets und Werte wie vorher (' + idsS + ' | ' + cb2 + ' vs ' + callsBefore + ')');
   await A.page.click('#modeSw [data-k=p]'); await wait(200);
 
+  // --- Kalender: privat, Haushalt, Firma, Wiederholung, Sichtbarkeit wechseln, Löschen, Sprung zum Tag ---
+  const TK = await A.page.evaluate(() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); });
+  const TK7 = await A.page.evaluate((k) => { const [y, m, d] = k.split('-').map(Number), x = new Date(y, m - 1, d + 7), p = (n) => String(n).padStart(2, '0'); return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); }, TK);
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  ok(!!(await A.page.$('.card[data-w=cal]')), 'Kalender-Widget ist da');
+  const calNew = async (P, title, start, vis, rep) => {
+    await P.page.click('.card[data-w=cal] [data-a=calNew]'); await wait(200);
+    await P.page.fill('#cTitle', title); await P.page.fill('#cDate', TK);
+    if (start) await P.page.fill('#cStart', start); else await P.page.check('#cAll');
+    if (rep) await P.page.selectOption('#cRep', rep);
+    if (vis) await P.page.click(`#calDlg [data-a=calVis][data-k=${vis}]`);
+    await P.page.click('#calDlg [data-a=calSave]'); await wait(900);
+  };
+  const calTxt = async (P) => ((await P.page.$('.card[data-w=cal]')) ? await P.page.textContent('.card[data-w=cal]') : '');
+  await calNew(A, 'Zahnarzt', '10:00');
+  ok(Object.entries(DB.ud).some(([k, r]) => k.startsWith(sA + '/e') && r.data.title === 'Zahnarzt'), 'Privater Termin gespeichert (jp_user_docs e*)');
+  ok((await calTxt(A)).includes('Zahnarzt'), 'Widget zeigt den privaten Termin');
+  await B.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  ok(!!(await B.page.$('.card[data-w=cal]')) && !(await calTxt(B)).includes('Zahnarzt'), 'Lisa sieht den privaten Termin nicht');
+  await calNew(A, 'Elternabend', '19:00', 'hh');
+  ok(Object.values(DB.hd).some((r) => r.coll === 'cal' && r.household_id === DB.mem[sA] && r.data.title === 'Elternabend'), 'Gemeinsamer Termin im Haushalt gespeichert');
+  await wait(600);
+  ok((await calTxt(B)).includes('Elternabend'), 'Lisa sieht den gemeinsamen Termin live');
+  await calNew(A, 'Teammeeting', '08:30', 'firm');
+  await C.page.click('#modeSw [data-k=p]'); await wait(300); await C.page.evaluate(() => { location.hash = 'heute'; }); await wait(600);
+  ok((await calTxt(C)).includes('Teammeeting') && !(await calTxt(C)).includes('Elternabend'), 'Kollege sieht den Firmen-Termin, nicht den Haushalts-Termin');
+  ok(!(await calTxt(B)).includes('Teammeeting'), 'Lisa sieht den Firmen-Termin nicht');
+  ok((await A.page.$$('.card[data-w=cal] .cday.ev')).length >= 1, 'Monatsübersicht zeigt einen Punkt');
+  await calNew(A, 'Laufen', '07:00', null, 'weekly');
+  ok(((await calTxt(A)).match(/Laufen/g) || []).length >= 2, 'Wöchentlicher Termin auch nächste Woche in "Nächste Termine"');
+  await A.page.click('.card[data-w=cal] [data-a=calE]:has-text("Zahnarzt")'); await wait(200);
+  await A.page.click('#calDlg [data-a=calVis][data-k=hh]'); await A.page.click('#calDlg [data-a=calSave]'); await wait(1200);
+  ok(!Object.entries(DB.ud).some(([k, r]) => k.startsWith(sA + '/e') && r.data.title === 'Zahnarzt') && Object.values(DB.hd).some((r) => r.coll === 'cal' && r.data.title === 'Zahnarzt') && (await calTxt(B)).includes('Zahnarzt'), 'Sichtbarkeit gewechselt: privat weg, gemeinsam da, Lisa sieht ihn');
+  await A.page.click('.card[data-w=cal] [data-a=calE]:has-text("Elternabend")'); await wait(200);
+  await A.page.click('#calDlg [data-a=calDel]'); await wait(100); await A.page.click('#calDlg [data-a=calDel]'); await wait(1200);
+  ok(!Object.values(DB.hd).some((r) => r.coll === 'cal' && r.data.title === 'Elternabend') && !(await calTxt(B)).includes('Elternabend'), 'Termin gelöscht, auch bei Lisa weg');
+  await A.page.evaluate((k) => { location.hash = 'd=' + k; }, TK7); await wait(600);
+  ok(!(await A.page.textContent('#date')).startsWith('Heute') && (await A.page.textContent('.card[data-w=cal] .clist')).includes('Laufen'), 'Push-Link #d= öffnet den Tag des Termins');
+  await A.page.click('[data-a=today]'); await wait(300);
+
   // --- Reload: bleibt angemeldet, Daten da ---
   await A.page.reload(); await wait(800);
   ok(await A.page.isHidden('#gate'), 'Nach Reload weiter angemeldet');

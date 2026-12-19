@@ -82,7 +82,8 @@ const WT={
  hours:{t:'Arbeitsstunden',i:'clock',def:{goal:40},f:[['goal','Wochenziel in Stunden','num',[1,100,1]]],firm:1,br:'craft'},
  offers:{t:'Angebote & Nachfassen',i:'doc',def:{},f:[],firm:1,br:'craft'},
  revenue:{t:'Umsatz & Aufträge',i:'euro',def:{goal:0},f:[['goal','Umsatzziel pro Monat in € netto (0 = keins)','num',[0,10000000,100]]],firm:1,br:'craft',sc:false},
- ffocus:{t:'Fokus',i:'target',def:{n:3},f:[['n','Anzahl Aufgaben','num',[1,6,1]]],firm:1,br:'craft'}};
+ ffocus:{t:'Fokus',i:'target',def:{n:3},f:[['n','Anzahl Aufgaben','num',[1,6,1]]],firm:1,br:'craft'},
+ cal:{t:'Kalender',i:'calendar',def:{},f:[],sc:false,add:1}};
 const FIRMW=['calls','appts','deals','refs'],CRAFTW=['hours','offers','revenue','ffocus'];
 const DEFBIZ={name:'',street:'',zip:'',city:'',phone:'',mail:'',web:'',taxId:'',iban:'',bank:'',rate:55,markup:15,travel:25,tax:19,validDays:30,followDays:3,
  intro:'vielen Dank für Ihre Anfrage. Gerne biete ich Ihnen folgende Leistungen an:',outro:'Ich freue mich auf Ihren Auftrag. Bei Fragen erreichen Sie mich jederzeit.'};
@@ -116,6 +117,8 @@ function fixS(v){
   v.widgets=w;
  }
  v.widgets=v.widgets.filter(w=>w&&WT[w.type]).map(w=>({on:true,title:'',score:true,...w,cfg:{...structuredClone(WT[w.type].def),...(w.cfg||{})}}));
+ if(!raw.calAdded&&!v.widgets.some(w=>w.type==='cal')){const i=v.widgets.findIndex(w=>w.type==='focus');v.widgets.splice(i<0?0:i,0,{id:'cal',type:'cal',on:true,title:'',score:false,cfg:{}})}
+ v.calAdded=1; // einmalig für alle einfügen, danach darf man es löschen
  if(!v.widgets.some(w=>w.type==='paar')){const i=v.widgets.findIndex(w=>w.type==='move');v.widgets.splice(i<0?v.widgets.length:i+1,0,{id:'paar',type:'paar',on:true,title:'',score:true,cfg:{}})}
  if(!Array.isArray(v.challenges))v.challenges=[];
  v.firm={on:false,goal:0,branch:'sales',...(raw.firm||{})};v.firm.biz={...DEFBIZ,...(v.firm.biz||{})};if(!Array.isArray(v.firm.sparten)||!v.firm.sparten.length)v.firm.sparten=structuredClone(DEFSP);
@@ -124,8 +127,8 @@ function fixS(v){
 
 /* ---------- State ---------- */
 let S=fixS(null),D={},M={},H={plan:null,tx:{},ch:{},pl:{}};
-let CK=null,HHI=null,TMI=null,O={},KAT=null,LOGO=null,ofId=null,ofF='all',ofKatOpen=false;
-function loadCache(u){CK='jp1:'+u;S=fixS(null);D={};M={};H={plan:null,tx:{},ch:{},pl:{}};HHI=null;TMI=null;O={};KAT=null;LOGO=null;try{const c=JSON.parse(localStorage.getItem(CK)||'null');if(c){S=fixS(c.S);D=c.D||{};M=c.M||{};if(c.H)H={plan:c.H.plan||null,tx:c.H.tx||{},ch:c.H.ch||{},pl:c.H.pl||{},fst:c.H.fst||{},fgoal:c.H.fgoal||null};HHI=c.HHI||null;TMI=c.TMI||null;O=c.O||{};KAT=c.KAT||null;LOGO=c.LOGO||null}}catch(e){}}
+let CK=null,HHI=null,TMI=null,O={},EV={},KAT=null,LOGO=null,calYm=null,calSel=null,calDraft=null,ofId=null,ofF='all',ofKatOpen=false;
+function loadCache(u){CK='jp1:'+u;S=fixS(null);D={};M={};H={plan:null,tx:{},ch:{},pl:{}};HHI=null;TMI=null;O={};EV={};KAT=null;LOGO=null;try{const c=JSON.parse(localStorage.getItem(CK)||'null');if(c){S=fixS(c.S);D=c.D||{};M=c.M||{};if(c.H)H={plan:c.H.plan||null,tx:c.H.tx||{},ch:c.H.ch||{},pl:c.H.pl||{},fst:c.H.fst||{},fgoal:c.H.fgoal||null,cal:c.H.cal||{},fcal:c.H.fcal||{}};HHI=c.HHI||null;TMI=c.TMI||null;O=c.O||{};EV=c.EV||{};KAT=c.KAT||null;LOGO=c.LOGO||null}}catch(e){}}
 {const last=localStorage.getItem('jp1:last');if(last)loadCache(last)}
 let cur=todayK(),bm=ymOf(cur),view='heute',txCat=null,editMode=false,needRender=false,draft=null;
 let tdb=null,tstUnsub=null,tstYear=null,dealOpen=null,dealSp=null,dealAmt='',rankK='calls';
@@ -135,10 +138,10 @@ const day=(k=cur)=>D[k]||(D[k]={});
 const plan=()=>H.plan||DEFPLAN;
 const editPlan=()=>H.plan||(H.plan=structuredClone(DEFPLAN));
 const ref=id=>id==='hh'?db.doc('household/main'):id.startsWith('pl:')?db.doc('household/main/plog/'+id.slice(3)):col.doc(id);
-const body=id=>id==='settings'?S:id==='hh'?H.plan:id.startsWith('pl:')?H.pl[id.slice(3)]:id==='katalog'?KAT:id==='logo'?LOGO:id[0]==='o'?O[id.slice(1)]:D[id.slice(1)];
+const body=id=>id==='settings'?S:id==='hh'?H.plan:id.startsWith('pl:')?H.pl[id.slice(3)]:id==='katalog'?KAT:id==='logo'?LOGO:id[0]==='o'?O[id.slice(1)]:id[0]==='e'?EV[id.slice(1)]:D[id.slice(1)];
 const isReady=id=>id==='hh'?hhReady:id.startsWith('pl:')?plReady:ready;
 const setSync=t=>{$('sync').textContent=t;$('sync2').textContent='Status: '+t};
-function cache(){if(!CK)return;try{localStorage.setItem(CK,JSON.stringify({S,D,M,H,HHI,TMI,O,KAT,LOGO}))}catch(e){}}
+function cache(){if(!CK)return;try{localStorage.setItem(CK,JSON.stringify({S,D,M,H,HHI,TMI,O,EV,KAT,LOGO}))}catch(e){}}
 /* Modus Privat / Firma (pro Gerät). Firmen-Widgets haben m:'f'. */
 const mode=()=>S.firm?.on&&localStorage.getItem('jp-mode')==='f'?'f':'p';
 const branch=()=>S.firm?.branch==='craft'?'craft':'sales';
@@ -293,6 +296,7 @@ function wCard(w){
    b=`<div class="row" style="align-items:center"><div class="big dot">${v}<span style="font:600 16px Manrope"> / ${c.goal}</span></div><button class="${arm?'chip':'ib'}" data-a="${dl?'dMinus':'cnt'}" data-k="${esc(w.id)}" data-d="-1" aria-label="Weniger">${arm?'Provision löschen?':ic('minus')}</button><button class="btn" data-a="${dl?'dPlus':'cnt'}" data-k="${esc(w.id)}" data-d="1" style="flex:none">+1</button></div><div class="prog"><i style="width:${Math.min(100,v/c.goal*100)}%"></i></div>`;
    if(dl&&dealOpen===w.id)b+=`<div class="dealf"><input id="dealAmt" class="amt dot" inputmode="decimal" placeholder="Provision in € (optional)" aria-label="Provision in Euro" value="${esc(dealAmt)}"><div class="cats">${S.firm.sparten.map(s=>`<button class="chip${(dealSp||S.firm.sparten[0].k)===s.k?' on':''}" data-a="dSp" data-k="${esc(s.k)}">${esc(s.t)}</button>`).join('')}</div><div class="row"><button class="btn" data-a="dSave" style="flex:none">Speichern</button><button class="btn ghost" data-a="dSkip" style="flex:none">Ohne Betrag</button><button class="chip" data-a="dCancel" style="flex:none">Abbrechen</button></div></div>`;
    else if(dl&&d.deals?.length)b+=`<p class="mut" style="margin:10px 0 0">${d.deals.length===1?'1 Provision':d.deals.length+' Provisionen'} heute: ${esc(eur(d.deals.reduce((a,x)=>a+(+x.a||0),0)))}</p>`;break}
+  case 'cal':b=calCard();break;
   case 'hours':{const v=d.c?.[w.id]||0,g=(c.goal||40)/5,m0=addDays(cur,-dow(cur));let wk=0;for(let i=0;i<7;i++)wk+=+D[addDays(m0,i)]?.c?.[w.id]||0;
    pill=dec(wk)+' / '+c.goal+' h Woche';
    b=`<div class="row" style="align-items:center"><div class="big dot">${dec(v)}<span style="font:600 16px Manrope"> / ${dec(g)} h</span></div><button class="ib" data-a="hrs" data-k="${esc(w.id)}" data-d="-0.25" aria-label="Viertelstunde weniger">${ic('minus')}</button><button class="chip" data-a="hrs" data-k="${esc(w.id)}" data-d="0.25" style="flex:none">+¼</button><button class="btn" data-a="hrs" data-k="${esc(w.id)}" data-d="1" style="flex:none">+1 h</button></div><div class="prog"><i style="width:${Math.min(100,wk/c.goal*100)}%"></i></div>`;break}
@@ -332,7 +336,7 @@ function rToday(){
  $('editHint').textContent=editMode?'Sortiere, blende aus oder füge eigene Widgets hinzu.':'Tippe aufs Zahnrad eines Widgets, um es einzustellen.';
  $('tgrid').innerHTML=(fm?teamCards():'')+on.map(wCard).join('')+(editMode||!on.length?`<div class="card wide"><h2>${ic('grid')}Widgets verwalten</h2>
   <div class="f">Ausgeblendet</div><div class="cats">${hid.length?hid.map(w=>`<button class="chip" data-a="wshow" data-k="${esc(w.id)}">${ic('plus')}${esc(wTitle(w))}</button>`).join(''):'<span class="mut">Keine</span>'}</div>
-  <div class="f">Eigenes Widget hinzufügen</div><div class="cats">${Object.entries(WT).filter(([k,T])=>T.add&&(!fm||k==='counter')).map(([k,T])=>`<button class="chip" data-a="wadd" data-k="${k}">${ic(T.i)}${T.t}</button>`).join('')}</div>
+  <div class="f">Eigenes Widget hinzufügen</div><div class="cats">${Object.entries(WT).filter(([k,T])=>T.add&&(!fm||k==='counter'||k==='cal')&&(k!=='cal'||!ws.some(w=>w.type==='cal'))).map(([k,T])=>`<button class="chip" data-a="wadd" data-k="${k}">${ic(T.i)}${T.t}</button>`).join('')}</div>
   ${editMode?'<button class="btn" data-a="edit">Fertig</button>':''}</div>`:'');
 }
 
@@ -517,6 +521,14 @@ document.addEventListener('click',e=>{
   case 'katRm':KAT?.items?.splice(+k,1);sv('katalog');break;
   case 'logoRm':LOGO=null;col?.doc('logo').delete().catch(()=>{});cache();render();break;
   case 'branch':S.firm.branch=k==='craft'?'craft':'sales';ensureFirmWidgets();save('settings');render();rFirm();break;
+  case 'calM':{const ym=calYm||ymOf(cur);calYm=addMonths(ym,+k);render();break}
+  case 'calD':calSel=k;render();break;
+  case 'calNew':calOpen(null);break;
+  case 'calE':{const[src,id]=k.split('|');calOpen({src,id});break}
+  case 'calVis':if(calDraft){calRead();calDraft.src=k;calRender()}break;
+  case 'calSave':calSave();break;
+  case 'calClose':$('calDlg').close();break;
+  case 'calDel':if(armDel!=='cal'){armDel='cal';calRead();calRender();setTimeout(()=>{if(armDel==='cal'){armDel=null;if($('calDlg').open){calRead();calRender()}}},4000);break}armDel=null;calDelete();break;
   case 'mode':localStorage.setItem('jp-mode',k);editMode=false;dealOpen=null;render();window.scrollTo(0,0);break;
   case 'rankK':rankK=k;render();break;
   case 'tgK':saveGoal({kpi:k});break;
@@ -606,6 +618,7 @@ function openLook(){
  if(!$('look').open)$('look').showModal();
 }
 function route(){const h=location.hash.slice(1);
+ if(h.startsWith('d=')&&/^\d{4}-\d{2}-\d{2}$/.test(h.slice(2))){const k=h.slice(2);history.replaceState(null,'','#heute');localStorage.setItem('jp-mode','p');cur=k;bm=ymOf(k);calSel=k;calYm=ymOf(k);view='heute';subTx();render();const w=S.widgets.find(x=>x.type==='cal'&&x.on);if(w)jumpTo(w.id);return} // aus der Termin-Erinnerung
  if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));if(S.firm?.on)localStorage.setItem('jp-mode',S.widgets.find(w=>w.id===id)?.m==='f'?'f':'p');history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
  for(const k in debounced)if(k.startsWith('of')){clearTimeout(debounced[k]);delete debounced[k];if(O[k.slice(2)]&&pend['o'+k.slice(2)])save('o'+k.slice(2))} // Editor verlassen: Getipptes sofort speichern
  if(h.startsWith('angebote')){view='angebote';ofId=h.split('/')[1]||null;ofKatOpen=false;render();window.scrollTo(0,0);return}
@@ -765,19 +778,22 @@ function connect(id,hh){
  setSync('Verbinde…');
  const to=setTimeout(()=>{if(!ready)setSync('Cloud noch nicht erreichbar, lokal gespeichert')},10000);
  col.onSnapshot(snap=>{
-  const seenO={};
+  const seenO={},seenE={};
   for(const x of snap.docs){
    if(x.id[0]==='o')seenO[x.id.slice(1)]=1;
+   if(x.id[0]==='e')seenE[x.id.slice(1)]=1;
    if(pend[x.id]||busy[x.id])continue;
    const v=structuredClone(x.data()||{});
    if(x.id==='settings')S=fixS(v);
    else if(x.id==='katalog')KAT=v;
    else if(x.id==='logo')LOGO=v;
    else if(x.id[0]==='o')O[x.id.slice(1)]=v;
+   else if(x.id[0]==='e')EV[x.id.slice(1)]=v;
    else if(x.id[0]==='d')D[x.id.slice(1)]=v;
    else if(x.id[0]==='m')M[x.id.slice(1)]={tx:[],...v};
   }
   for(const k in O)if(!seenO[k]&&!pend['o'+k]&&!busy['o'+k])delete O[k]; // auf anderem Gerät gelöscht
+  for(const k in EV)if(!seenE[k]&&!pend['e'+k]&&!busy['e'+k])delete EV[k];
   if(!snap.docs.some(x=>x.id==='logo')&&!pend.logo&&!busy.logo)LOGO=null;
   if(!ready){ready=true;clearTimeout(to);setSync('Synchronisiert');Object.keys(pend).filter(k=>k!=='hh'&&!k.startsWith('pl:')).forEach(k=>flush(k))}
   cache();render();
@@ -787,6 +803,7 @@ function connect(id,hh){
   if(!hhReady){hhReady=true;if(pend.hh)flush('hh')}
   cache();render();
  },()=>setSync('Budget-Sync gestört'));
+ db.collection('household/main/cal').onSnapshot(s=>{H.cal={};for(const x of s.docs){const v=x.data();if(v?.date)H.cal[x.id]={...structuredClone(v),id:x.id}}cache();render()},()=>{});
  db.collection('household/main/chal').onSnapshot(s=>{H.ch={};for(const x of s.docs){const v=x.data();if(v?.title)H.ch[x.id]={...structuredClone(v),id:x.id}}cache();render()},()=>setSync('Paar-Sync gestört'));
  db.collection('household/main/plog').onSnapshot(s=>{
   const seen={};for(const x of s.docs){seen[x.id]=1;if(pend['pl:'+x.id]||busy['pl:'+x.id])continue;H.pl[x.id]=structuredClone(x.data()||{})}
@@ -961,8 +978,9 @@ function writeFirmStat(k){
  fstLast[id]=js;(H.fst||(H.fst={}))[id]=doc;tdb.doc('household/main/stat/'+id).set(doc).catch(()=>{delete fstLast[id];delete H.fst[id]});
 }
 function connectTeam(id,t){
- tstUnsub?.();tstUnsub=null;tdb?.close?.();tdb=null;tstYear=null;if(!t){H.fst={};H.fgoal=null;return}
+ tstUnsub?.();tstUnsub=null;tdb?.close?.();tdb=null;tstYear=null;if(!t){H.fst={};H.fgoal=null;H.fcal={};return}
  tdb=window.JPStore.makeDb(sb,id,t,{userDocs:false});tdb.t=t;
+ tdb.collection('household/main/cal').onSnapshot(s=>{H.fcal={};for(const x of s.docs){const v=x.data();if(v?.date)H.fcal[x.id]={...structuredClone(v),id:x.id}}cache();render()},()=>{});
  tdb.doc('household/main/goal/week').onSnapshot(s=>{H.fgoal=s.exists?s.data():null;cache();render()},()=>{});
  subTeamStat();
 }
@@ -1128,6 +1146,66 @@ function logoUpload(f){ // verkleinern auf max. 400 px, JPEG unter 40 KB (der Sn
   LOGO={data:d};save('logo');render()};
  img.onerror=()=>alert('Das Bild konnte nicht gelesen werden.');img.src=u;
 }
+/* ---------- Kalender: eigene (jp_user_docs e<id>), Haushalt (H.cal) und Firma (H.fcal) in jp_hh_docs coll 'cal', importierte (calExt). Logik: cal.js ---------- */
+const CAL_SRC={me:'Nur ich',hh:'Haushalt',firm:'Firma',ext:'Importiert'},CAL_REP=[['none','Keine'],['daily','Täglich'],['weekly','Wöchentlich'],['monthly','Monatlich'],['yearly','Jährlich']];
+const CAL_REM=[['','Keine'],['15','15 Min vorher'],['60','1 Std vorher'],['1440','1 Tag vorher']];
+function calExt(){return []} // Stufe 2 (Import) ersetzt das
+function allEvents(){
+ return [...Object.values(EV).map(e=>({...e,src:'me'})),...Object.values(H.cal||{}).map(e=>({...e,src:'hh'})),
+  ...Object.values(H.fcal||{}).map(e=>({...e,src:'firm'})),...calExt().map(e=>({...e,src:'ext'}))];
+}
+function calRow(o,withDate){const e=o.ev,t=e.allDay?'ganztägig':esc(e.start)+(e.end?'–'+esc(e.end):''),ed=e.src!=='ext';
+ return `<${ed?'button':'div'} class="crow s-${e.src}"${ed?` data-a="calE" data-k="${esc(e.src)}|${esc(e.id)}"`:''}><i></i><span class="ct">${withDate?esc(fmtDate(o.date).split(', ')[0].slice(0,2))+' '+esc(o.date.slice(8))+'.'+esc(o.date.slice(5,7))+'. ':''}${t}</span><b>${esc(e.title||'Termin')}</b>${e.loc?`<small>${esc(e.loc)}</small>`:''}${e.src!=='me'?`<small class="cs">${CAL_SRC[e.src]}</small>`:''}</${ed?'button':'div'}>`}
+function calCard(){
+ const ym=calYm||ymOf(cur),sel=calSel&&ymOf(calSel)===ym?calSel:(ymOf(cur)===ym?cur:ym+'-01'),grid=JPCal.monthGrid(ym),now=todayK();
+ const ev=allEvents(),occ=JPCal.occurrences(ev,grid[0][0],grid[grid.length-1][6]),has=new Set(occ.map(o=>o.date));
+ const day=JPCal.dayList(occ,sel),nx=JPCal.occurrences(ev,addDays(now,0),addDays(now,14)).filter(o=>o.date!==sel).slice(0,5);
+ return `<div class="cmon"><button class="ib sm" data-a="calM" data-k="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${esc(fmtMonth(ym))}</b><button class="ib sm" data-a="calM" data-k="1" aria-label="Nächster Monat">${ic('right')}</button></div>
+  <div class="cgrid">${WD.map(x=>`<span>${x}</span>`).join('')}${grid.flat().map(k=>`<button class="cday${ymOf(k)!==ym?' o':''}${k===now?' now':''}${k===sel?' sel':''}${has.has(k)?' ev':''}" data-a="calD" data-k="${k}" aria-label="${esc(fmtDate(k))}">${+k.slice(8)}</button>`).join('')}</div>
+  <div class="clist"><div class="f">${esc(sel===now?'Heute':fmtDate(sel))}</div>${day.length?day.map(o=>calRow(o)).join(''):'<p class="mut" style="margin:4px 0">Keine Termine.</p>'}</div>
+  ${nx.length?`<div class="clist"><div class="f">Nächste Termine</div>${nx.map(o=>calRow(o,true)).join('')}</div>`:''}
+  <button class="btn" data-a="calNew" style="margin-top:10px;width:100%">${ic('plus')}Termin</button>`;
+}
+function calOpen(ref){
+ armDel=null;const src=ref?.src||'me',e=ref?(src==='me'?EV:src==='hh'?H.cal:H.fcal)[ref.id]:null;
+ calDraft=e?{...structuredClone(e),src,orig:src}:{id:uid(),title:'',date:calSel||cur,allDay:false,start:'',end:'',loc:'',rep:'none',until:null,remind:null,src:'me',orig:null};
+ calRender();if(!$('calDlg').open)$('calDlg').showModal();if(!e)setTimeout(()=>$('cTitle')?.focus({preventScroll:true}),60);
+}
+function calRender(){
+ const e=calDraft,opts=['me',...(db&&HHI?['hh']:[]),...(tdb&&TMI?['firm']:[])];
+ $('calBody').innerHTML=`<h2 style="margin:0 0 14px;display:flex;gap:10px;align-items:center">${ic('calendar')}${e.orig?'Termin bearbeiten':'Neuer Termin'}</h2>
+  <div class="cfg"><label class="f">Titel<input type="text" id="cTitle" value="${esc(e.title)}" placeholder="z.B. Zahnarzt"></label>
+  <div class="two"><label class="f">Datum<input type="date" id="cDate" value="${esc(e.date)}"></label><label class="tg" style="align-self:end"><input type="checkbox" id="cAll"${e.allDay?' checked':''}>Ganztägig</label></div>
+  <div class="two"${e.allDay?' hidden':''} id="cTimes"><label class="f">Beginn<input type="time" id="cStart" value="${esc(e.start||'')}"></label><label class="f">Ende (optional)<input type="time" id="cEnd" value="${esc(e.end||'')}"></label></div>
+  <label class="f">Ort (optional)<input type="text" id="cLoc" value="${esc(e.loc||'')}"></label>
+  <div class="two"><label class="f">Wiederholung<select id="cRep">${CAL_REP.map(([v,l])=>`<option value="${v}"${(e.rep||'none')===v?' selected':''}>${l}</option>`).join('')}</select></label><label class="f">Bis (optional)<input type="date" id="cUntil" value="${esc(e.until||'')}"></label></div>
+  <label class="f">Erinnerung<select id="cRem">${CAL_REM.map(([v,l])=>`<option value="${v}"${String(e.remind??'')===v?' selected':''}>${l}</option>`).join('')}</select></label>
+  ${opts.length>1?`<div class="f">Wer sieht den Termin?</div><div class="seg" role="group" aria-label="Sichtbarkeit">${opts.map(k=>`<button type="button" data-a="calVis" data-k="${k}" class="${e.src===k?'on':''}">${CAL_SRC[k]}</button>`).join('')}</div>`:''}
+  <p class="note" id="cMsg"></p></div>
+  <div class="row" style="margin-top:14px"><button class="btn" data-a="calSave">Speichern</button><button class="btn ghost" data-a="calClose">Abbrechen</button></div>
+  ${e.orig?`<button class="${armDel==='cal'?'chip':'btn ghost'}" data-a="calDel" style="margin-top:12px">${armDel==='cal'?'Wirklich löschen?':'Termin löschen'}</button>`:''}`;
+ $('cAll').onchange=ev=>{calDraft.allDay=ev.target.checked;$('cTimes').hidden=ev.target.checked};
+}
+function calRead(){ // Formular in den Entwurf übernehmen
+ const e=calDraft;if(!e||!$('cTitle'))return;
+ e.title=$('cTitle').value.trim();e.date=$('cDate').value;e.allDay=$('cAll').checked;e.start=e.allDay?null:$('cStart').value||null;e.end=e.allDay?null:$('cEnd').value||null;
+ e.loc=$('cLoc').value.trim();e.rep=$('cRep').value;e.until=$('cUntil').value||null;e.remind=$('cRem').value?+$('cRem').value:null;
+}
+const calWhere=src=>src==='me'?{map:EV}:src==='hh'?{map:H.cal||(H.cal={}),st:db}:{map:H.fcal||(H.fcal={}),st:tdb};
+async function calWrite(src,e){const w=calWhere(src);w.map[e.id]=e;cache();if(src==='me'){save('e'+e.id);return}await w.st.doc('household/main/cal/'+e.id).set(e)}
+async function calRemove(src,id){const w=calWhere(src);delete w.map[id];cache();if(src==='me'){clearTimeout(timers['e'+id]);delete pend['e'+id];await col?.doc('e'+id).delete();return}await w.st?.doc('household/main/cal/'+id).delete()}
+async function calSave(){
+ calRead();const e=calDraft,msg=t=>{$('cMsg').textContent=t};
+ if(!e.title)return msg('Bitte einen Titel eingeben.');if(!/^\d{4}-\d{2}-\d{2}$/.test(e.date||''))return msg('Bitte ein Datum wählen.');
+ if(!e.allDay&&!e.start)return msg('Bitte eine Uhrzeit eintragen oder "Ganztägig" wählen.');
+ if(e.until&&e.until<e.date)e.until=null;if(e.rep==='none')e.until=null;
+ const {src,orig}=e,doc={id:e.id,title:e.title,date:e.date,allDay:e.allDay,start:e.start,end:e.end,loc:e.loc,rep:e.rep,until:e.until,remind:e.remind,by:S.name||'',ts:Date.now()};
+ if((src==='hh'&&!db)||(src==='firm'&&!tdb))return msg('Dafür brauchst du eine Verbindung zum Haushalt bzw. zur Firma.');
+ try{await calWrite(src,doc);if(orig&&orig!==src)await calRemove(orig,e.id)} // erst neu speichern, dann alt löschen: nie ein Verlust
+ catch(err){return msg('Speichern fehlgeschlagen. Bist du online?')}
+ calSel=e.date;calYm=ymOf(e.date);$('calDlg').close();render();
+}
+async function calDelete(){const e=calDraft;if(!e?.orig)return;try{await calRemove(e.orig,e.id)}catch(err){$('cMsg').textContent='Löschen fehlgeschlagen. Bist du online?';return}$('calDlg').close();render()}
 function firmOn(on){
  S.firm.on=on;
  if(on)ensureFirmWidgets();
