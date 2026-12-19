@@ -42,7 +42,7 @@ create table if not exists public.jp_user_docs (
 -- Gemeinsame Haushaltsdaten: plan/main, tx/<id>, chal/<id>, plog/<chal>_<user>, stat/<user>_<datum> (Vergleichswerte)
 create table if not exists public.jp_hh_docs (
   household_id uuid not null references public.jp_households(id) on delete cascade,
-  coll         text not null check (coll in ('plan','tx','chal','plog','stat','goal')),
+  coll         text not null check (coll in ('plan','tx','chal','plog','stat','goal','cal')),
   id           text not null check (id ~ '^[A-Za-z0-9_:.-]{1,128}$'),
   data         jsonb not null default '{}'::jsonb check (pg_column_size(data) < 200000),
   updated_by   uuid default auth.uid() references auth.users(id) on delete set null,
@@ -291,7 +291,7 @@ grant execute on function public.jp_push_config() to service_role;
 
 -- 8) Vergleich im Widget: coll 'stat' (bestehende Tabellen bekommen den erweiterten Check auch nachträglich)
 alter table public.jp_hh_docs drop constraint if exists jp_hh_docs_coll_check;
-alter table public.jp_hh_docs add constraint jp_hh_docs_coll_check check (coll in ('plan','tx','chal','plog','stat','goal'));
+alter table public.jp_hh_docs add constraint jp_hh_docs_coll_check check (coll in ('plan','tx','chal','plog','stat','goal','cal'));
 -- Vergleich ausschalten: einen Typ aus allen eigenen Stat-Docs entfernen (alle Jahre, ein Aufruf). RLS gilt (security invoker).
 create or replace function public.jp_stat_drop(p_type text)
 returns integer language sql volatile security invoker set search_path = '' as $$
@@ -303,3 +303,41 @@ returns integer language sql volatile security invoker set search_path = '' as $
 $$;
 revoke all on function public.jp_stat_drop(text) from public, anon;
 grant execute on function public.jp_stat_drop(text) to authenticated;
+
+-- 9) Kalender: persönlicher Abo-Link (webcal) für App-Termine --------------------------------
+-- Token nur über die RPCs, die Tabelle selbst ist für Nutzer gesperrt. Die Edge Function jp-cal-feed liest mit dem Service-Key.
+create table if not exists public.jp_cal_feeds (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  token      text not null unique,
+  created_at timestamptz not null default now()
+);
+alter table public.jp_cal_feeds enable row level security;
+revoke all on public.jp_cal_feeds from anon, authenticated;
+
+-- 244 Bit Zufall aus zwei UUIDv4 (ohne pgcrypto), 64 Hex-Zeichen
+create or replace function public.jp_cal_new_token()
+returns text language sql volatile set search_path = '' as $$
+  select replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+$$;
+create or replace function public.jp_cal_feed_token()
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); v text;
+begin
+  if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+  select f.token into v from public.jp_cal_feeds f where f.user_id = v_uid;
+  if v is null then
+    insert into public.jp_cal_feeds (user_id, token) values (v_uid, public.jp_cal_new_token()) returning token into v;
+  end if;
+  return v;
+end $$;
+create or replace function public.jp_cal_feed_rotate()
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); v text := public.jp_cal_new_token();
+begin
+  if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
+  insert into public.jp_cal_feeds (user_id, token) values (v_uid, v)
+    on conflict (user_id) do update set token = excluded.token, created_at = now();
+  return v;
+end $$;
+revoke all on function public.jp_cal_new_token(), public.jp_cal_feed_token(), public.jp_cal_feed_rotate() from public, anon, authenticated;
+grant execute on function public.jp_cal_feed_token(), public.jp_cal_feed_rotate() to authenticated;
