@@ -23,7 +23,7 @@ function pass(row, filters) {
   return true;
 }
 const rt = (from, payload) => { for (const p of pages) if (p !== from) p.evaluate((pl) => window.__rt && window.__rt(pl), payload).catch(() => {}); };
-const stats = { queries: 0, denied: 0 };
+const stats = { queries: 0, denied: 0, statWrites: 0 };
 async function handle(src, op, a) {
   const tab = a?.tab || src.tab;
   const uid = DB.sess[tab] || null;
@@ -55,6 +55,7 @@ async function handle(src, op, a) {
       if (!h) return { data: null, error: { message: 'bad_code' } };
       DB.mem[uid] = h.id; return { data: my(), error: null };
     }
+    if (name === 'jp_stat_drop') { let n = 0; for (const r of Object.values(DB.hd)) if (r.coll === 'stat' && r.data?.uid === uid && r.data.w?.[args.p_type]) { delete r.data.w[args.p_type]; n++; rt(src.page, { table: 'jp_hh_docs', new: r }); } return { data: n, error: null }; }
     if (name === 'jp_new_join_code') { const h = memberOf(uid); DB.hh[h].join_code = 'NEW0-CODE-' + (++n); return { data: DB.hh[h].join_code, error: null }; }
     return { data: null, error: { message: 'unknown rpc ' + name } };
   }
@@ -74,7 +75,7 @@ async function handle(src, op, a) {
       const target = a.op === 'upsert' ? a.row.household_id : scoped?.[2];
       if (!h || target !== h) { stats.denied++; return a.op === 'select' ? { data: [], error: null } : { error: { code: '42501', message: 'rls' } }; }
       if (a.op === 'select') return { data: Object.values(DB.hd).filter((r) => pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
-      if (a.op === 'upsert') { const r = { ...a.row, updated_by: uid }; DB.hd[[r.household_id, r.coll, r.id].join('/')] = r; rt(src.page, { table: t, new: r }); return { error: null }; }
+      if (a.op === 'upsert') { if (a.row.coll === 'stat') stats.statWrites++; const r = { ...a.row, updated_by: uid }; DB.hd[[r.household_id, r.coll, r.id].join('/')] = r; rt(src.page, { table: t, new: r }); return { error: null }; }
       if (a.op === 'delete') { for (const k in DB.hd) if (pass(DB.hd[k], a.filters)) { const old = DB.hd[k]; delete DB.hd[k]; rt(src.page, { table: t, old }); } return { error: null }; }
     }
     if (t === 'jp_push_subs') {
@@ -186,6 +187,9 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.click('[aria-label="Vorheriger Tag"]'); await wait(500);
   ok((await cmp(A, 'sleep')).includes('noch nichts eingetragen'), 'Gestern: Lisa teilt Schlaf, ohne Eintrag → 0 % noch nichts eingetragen');
   await A.page.evaluate(() => { location.hash = 'heute'; }); await A.page.click('[aria-label="Nächster Tag"]'); await wait(400);
+  const sw0 = stats.statWrites;
+  await A.page.type('.card[data-w=note] textarea', ' und noch mehr Text', { delay: 40 }); await A.page.evaluate(() => document.activeElement.blur()); await wait(1800);
+  ok(stats.statWrites === sw0, 'Notiz tippen schreibt keinen Vergleichswert (' + (stats.statWrites - sw0) + ' Writes)');
   const statDocs = () => Object.values(DB.hd).filter((r) => r.coll === 'stat');
   ok(statDocs().length >= 2 && !statDocs().some((r) => JSON.stringify(r.data).includes('GeheimNotiz')), 'Stat-Docs enthalten keine Notiz-Texte (' + statDocs().length + ' Docs)');
   await share(B, 'water', false); await wait(2500);

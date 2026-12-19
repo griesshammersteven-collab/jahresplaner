@@ -404,7 +404,7 @@ function saveCfg(){
  }
  delete w._new;
  const i=S.widgets.findIndex(x=>x.id===w.id),was=i<0?null:S.widgets[i];if(i<0)S.widgets.push(w);else S.widgets[i]=w;
- if(was?.share&&!w.share)restat();
+ if(was?.share&&!w.share)unshare(w.type);
  draft=null;$('wdlg').close();save('settings');render();
 }
 
@@ -679,16 +679,25 @@ function connect(id,hh){
  subTx();
 }
 /* ---------- Vergleich mit Partnerin/Partner (Werte: stat.js, Doc household/main/stat/<uid>_<datum>) ---------- */
-const statT={};
+const statT={},statLast={};
 function queueStat(k){clearTimeout(statT[k]);statT[k]=setTimeout(()=>writeStat(k),800)}
-function writeStat(k){if(!db||!me)return;const doc={uid:me,name:S.name||'',date:k,w:JPStat.statOf(S.widgets,D,k)};(H.st||(H.st={}))[me+'_'+k]=doc;db.doc('household/main/stat/'+me+'_'+k).set(doc).catch(()=>{})}
+function writeStat(k){
+ if(!db||!me)return;if(!ready)return queueStat(k); // erst nach dem ersten Sync der Tagesdaten, sonst überschreibt ein alter Cache neuere Werte
+ const doc={uid:me,name:S.name||'',date:k,w:JPStat.statOf(S.widgets,D,k)},id=me+'_'+k,js=JSON.stringify(doc);
+ const prev=H.st?.[id];if(js===statLast[id]||(prev&&JSON.stringify(prev)===js)){statLast[id]=js;return} // unverändert: nicht schreiben
+ statLast[id]=js;(H.st||(H.st={}))[id]=doc;db.doc('household/main/stat/'+id).set(doc).catch(()=>{delete statLast[id]});
+}
 function statHook(id){
  if(id==='settings')return queueStat(todayK());
  if(!/^d\d{4}-\d\d-\d\d$/.test(id))return;
  const k=id.slice(1),t=todayK(),sun=addDays(k,6-dow(k));queueStat(k);
  for(let x=addDays(k,1);x<=t&&x<=sun;x=addDays(x,1))queueStat(x); // Wochenwerte der späteren Tage ändern sich mit
 }
-function restat(){for(const x of Object.values(H.st||{}))if(x?.uid===me&&x.date)queueStat(x.date)} // Ausschalten: Typ aus allen eigenen Stats entfernen
+function unshare(type){ // Ausschalten: Typ aus allen eigenen Stats aller Jahre entfernen (eine DB-Funktion)
+ for(const x of Object.values(H.st||{}))if(x?.uid===me&&x.w?.[type])delete x.w[type];
+ for(const k in statLast)delete statLast[k];
+ sb?.rpc('jp_stat_drop',{p_type:type}).then(r=>{if(r?.error)setSync('Vergleich nicht überall entfernt')});
+}
 function subStat(){
  const y=cur.slice(0,4);if(!db||y===stYear)return;stYear=y;stUnsub?.();let first=true;
  stUnsub=db.collection('household/main/stat').where('date','>=',y+'-01-01').where('date','<=',y+'-12-31').onSnapshot(snap=>{
@@ -703,7 +712,8 @@ const partnerName=()=>partnerLatest()?.name||'Partnerin/Partner';
 function partnerStat(type,k){
  const l=partnerLatest();if(!l?.w?.[type])return null;
  const d=Object.values(H.st).find(x=>x?.uid===l.uid&&x.date===k)?.w?.[type];
- return d?{name:l.name||'Partner',p:d.p,t:d.t}:{name:l.name||'Partner',p:0,t:'noch nichts eingetragen'};
+ const n=l.name||'Partnerin/Partner';
+ return d?{name:n,p:d.p,t:d.t}:{name:n,p:0,t:'noch nichts eingetragen'};
 }
 function cmpBlock(w){
  const m=JPStat.statOf([w],D,cur)[w.type],o=partnerStat(w.type,cur),pc=p=>Math.round((p||0)*100)+' %';

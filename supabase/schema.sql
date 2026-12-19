@@ -247,3 +247,14 @@ grant execute on function public.jp_push_config() to service_role;
 -- 8) Vergleich im Widget: coll 'stat' (bestehende Tabellen bekommen den erweiterten Check auch nachträglich)
 alter table public.jp_hh_docs drop constraint if exists jp_hh_docs_coll_check;
 alter table public.jp_hh_docs add constraint jp_hh_docs_coll_check check (coll in ('plan','tx','chal','plog','stat'));
+-- Vergleich ausschalten: einen Typ aus allen eigenen Stat-Docs entfernen (alle Jahre, ein Aufruf). RLS gilt (security invoker).
+create or replace function public.jp_stat_drop(p_type text)
+returns integer language sql volatile security invoker set search_path = '' as $$
+  with u as (
+    update public.jp_hh_docs set data = data #- array['w', p_type]
+    where coll = 'stat' and data->>'uid' = (select auth.uid())::text and data->'w' ? p_type
+    returning 1)
+  select count(*)::int from u;
+$$;
+revoke all on function public.jp_stat_drop(text) from public, anon;
+grant execute on function public.jp_stat_drop(text) to authenticated;
