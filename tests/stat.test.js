@@ -1,0 +1,55 @@
+// node tests/stat.test.js  (prüft die geteilten Vergleichswerte aus stat.js)
+const assert = require('assert');
+const { statOf, COMPARABLE } = require('../stat.js');
+const w = (type, cfg, p = {}) => ({ id: type, type, on: true, share: true, cfg, ...p });
+const r3 = (x) => Math.round(x * 1000) / 1000;
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
+
+t('comparable', () => assert.deepStrictEqual(COMPARABLE, ['water', 'sleep', 'move', 'focus', 'habit', 'supps']));
+t('water', () => {
+  const s = statOf([w('water', { goalL: 3, glass: 250, items: [] })], { '2026-12-17': { wml: 1250 } }, '2026-12-17');
+  assert.strictEqual(r3(s.water.p), 0.417); assert.strictEqual(s.water.t, '1,25 von 3 l');
+});
+t('water ueber Ziel', () => {
+  const s = statOf([w('water', { goalL: 2, items: [] })], { '2026-12-17': { wml: 2500 } }, '2026-12-17');
+  assert.strictEqual(s.water.p, 1); assert.strictEqual(s.water.t, '2,5 von 2 l');
+});
+t('sleep', () => {
+  const s = statOf([w('sleep', { goal: 7.5, items: [] })], { '2026-12-17': { bed: '23:00', wake: '06:45' } }, '2026-12-17');
+  assert.strictEqual(s.sleep.p, 1); assert.strictEqual(s.sleep.t, '7:45 von 7:30 h');
+});
+t('move Woche bis Tag', () => { // 14.12. = Mo, 16.12. = Mi, 17.12. = Do, 18.12. = Fr
+  const D = { '2026-12-14': { gym: true }, '2026-12-16': { gym: true }, '2026-12-18': { gym: true } };
+  const s = statOf([w('move', { perWeek: 3, days: [], units: [], items: [] })], D, '2026-12-17');
+  assert.strictEqual(s.move.t, '2 von 3 diese Woche'); assert.strictEqual(r3(s.move.p), 0.667);
+});
+t('focus', () => {
+  const s = statOf([w('focus', { n: 3 })], { '2026-12-17': { focus: [{ t: 'Geheim A', done: true }, { t: 'Geheim B', done: true }, { t: 'C' }] } }, '2026-12-17');
+  assert.strictEqual(s.focus.t, '2 von 3');
+});
+t('habit', () => {
+  const D = { '2026-12-14': { habit: true }, '2026-12-15': { habit: true }, '2026-12-16': { habit: true }, '2026-12-17': { habit: true } };
+  const s = statOf([w('habit', { name: 'Deep Work', perWeek: 7 })], D, '2026-12-17');
+  assert.strictEqual(s.habit.t, '4 von 7 diese Woche');
+});
+t('supps', () => {
+  const items = [{ k: 'Vitamin D', t: 'Vitamin D' }, { k: 'Omega 3', t: 'Omega 3' }, { k: 'Zink', t: 'Zink' }];
+  const s = statOf([w('supps', { items })], { '2026-12-17': { supps: { 'Vitamin D': true, Zink: true } } }, '2026-12-17');
+  assert.strictEqual(s.supps.t, '2 von 3');
+});
+t('nur geteilte und sichtbare', () => {
+  const s = statOf([w('water', { goalL: 2 }, { share: false }), w('sleep', { goal: 8 }, { on: false }), w('focus', { n: 3 }, { share: undefined })], {}, '2026-12-17');
+  assert.deepStrictEqual(s, {});
+});
+t('keine_texte', () => {
+  const items = [{ k: 'Vitamin D', t: 'Vitamin D' }];
+  const D = { '2026-12-17': { note: 'Privat!', focus: [{ t: 'Geheim A' }], supps: {}, checks: {} } };
+  const s = statOf([w('focus', { n: 3 }), w('supps', { items }), w('water', { goalL: 2, items: [{ k: 'g', t: 'Gemüse' }] })], D, '2026-12-17');
+  const j = JSON.stringify(s);
+  for (const x of ['Privat', 'Geheim', 'Vitamin', 'Gemüse']) assert.ok(!j.includes(x), x);
+});
+t('ohne Tagesdaten', () => {
+  const s = statOf([w('water', { goalL: 2 })], {}, '2026-12-17');
+  assert.deepStrictEqual(s.water, { p: 0, t: '0 von 2 l' });
+});
+console.log(n + ' Tests ok');
