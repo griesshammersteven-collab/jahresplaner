@@ -35,6 +35,14 @@ t('daten: riskante übungen getaggt', () => {
   assert.ok(by('pike').tags.includes('neck-load'));
 });
 
+t('daten: vorsichtige tags (review)', () => {
+  const by = (id) => S.EX.find((e) => e.id === id);
+  assert.ok(by('bergsteiger').tags.includes('spine-load'), 'bergsteiger');
+  assert.ok(by('crunch').tags.includes('neck-load'), 'crunch neck');
+  assert.ok(by('dips_stuhl').tags.includes('neck-load'), 'dips neck');
+  assert.ok(by('beinrueckseite').tags.includes('nerve-stretch'), 'beinrueckseite');
+  assert.ok(S.banned({ back: ['bandscheibe'], level: 'etwas' }, 1).has('nerve-stretch'), 'bandscheibe bannt nerve-stretch');
+});
 // ---------- Task 2: Plan-Generator ----------
 const subsets = (a) => a.reduce((acc, x) => acc.concat(acc.map((s) => [...s, x])), [[]]);
 const BACKS = subsets(['bandscheibe', 'lws', 'hws']).map((b) => (b.length ? b : ['keine']));

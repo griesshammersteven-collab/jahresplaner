@@ -228,8 +228,22 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.screenshot({ path: OUT + 'a9_player.png' });
   await A.page.click('#spPlayer [data-a=spSkip]'); await wait(200); await A.page.click('#spPlayer [data-a=spBack]'); await wait(200);
   ok((await A.page.textContent('#spPlayer')).includes('1 von '), 'Zurück aus der Pause führt zur vorherigen Übung');
+  await A.page.keyboard.press('Escape'); await wait(200);
+  ok(await A.page.evaluate(() => document.querySelector('#sportDlg').open), 'Escape schließt den Player nicht versehentlich');
+  await A.page.click('#spPlayer [data-a=spPause]'); await A.page.evaluate(() => { window.__t += 20 * 60000; }); await A.page.click('#spPlayer [data-a=spSkip]'); await wait(300);
+  const left = await A.page.evaluate(() => +document.querySelector('.pl-ring b')?.textContent || 0);
+  ok(left <= 60, 'Überspringen in der Pause: Countdown bleibt im Rahmen (' + left + ')');
+  await A.page.click('#spPlayer [data-a=spPause]'); await wait(200);
+  let chk = 0;
   for (let i = 0; i < 400 && !(await A.page.$('#spSum')); i++) {
-    if (await A.page.$('#spPlayer [data-a=spDone]')) await A.page.click('#spPlayer [data-a=spDone]');
+    if (await A.page.$('#spPlayer [data-a=spDone]')) {
+      if (!chk) { chk = 1;
+        await A.page.evaluate(() => { document.querySelector('#spPlayer [data-a=spDone]').dataset.mark = '1'; }); await wait(600);
+        ok(await A.page.evaluate(() => !!document.querySelector('#spPlayer [data-a=spDone][data-mark="1"]')), 'Wiederholungsübung: Fertig-Knopf bleibt stabil (kein Dauer-Neuzeichnen)');
+        await A.page.click('#spPlayer [data-a=spDone]'); await wait(260);
+        ok((await A.page.textContent('#spPlayer')).includes('Pause'), 'Nach "Fertig" kommt die Pause mit Vorschau');
+        continue; }
+      await A.page.click('#spPlayer [data-a=spDone]'); }
     else await A.page.evaluate(() => { window.__t += 61000; });
     await wait(260);
   }
@@ -237,7 +251,7 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.click('[data-a=spRate][data-k=schwer]'); await wait(900);
   const tk = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
   const dd = DB.ud[DB.sess.steven + '/d' + tk]?.data || {}, sp2 = DB.ud[DB.sess.steven + '/settings'].data.sport;
-  ok(dd.gym === true && dd.unit === 'kraft' && +dd.min > 10 && dd.sport?.done && dd.sport.rating === 'schwer', 'Training abgehakt, Einheit bleibt, Minuten addiert (' + dd.unit + ', ' + dd.min + ' Min)');
+  ok(dd.gym === true && dd.unit === 'kraft' && +dd.min > 10 && +dd.min < 10 + 90 && dd.sport?.done && dd.sport.rating === 'schwer', 'Training abgehakt, Einheit bleibt, Minuten addiert (' + dd.unit + ', ' + dd.min + ' Min)');
   ok(sp2.done === 1 && Math.abs(sp2.adj - 0.9) < 1e-9, 'Plan rückt vor (done=1), zu schwer → leichter (adj ' + sp2.adj + ')');
   ok(!(await A.page.$('#sportDlg[open]')) && (await A.page.textContent('#v-sport')).includes('Min'), 'Player zu, Verlauf zeigt die Einheit');
 

@@ -3,7 +3,7 @@
    Die App ersetzt keine ärztliche Beratung; die Ausschlüsse sind vorsichtige Faustregeln. */
 (function (g) {
   'use strict';
-  const TAGS = ['jump', 'twist-load', 'flexion-load', 'prone-extension', 'spine-load', 'neck-load', 'overhead-load'];
+  const TAGS = ['jump', 'twist-load', 'flexion-load', 'prone-extension', 'spine-load', 'neck-load', 'overhead-load', 'nerve-stretch'];
 
   // ---------- Strichfigur: 11 Gelenke (Kopf, Hals, Hüfte, Ellbogen/Hand L+R, Knie/Fuß L+R), Feld 0..100, Boden y=92 ----------
   const J = ['h', 'n', 'p', 'eL', 'hL', 'eR', 'hR', 'kL', 'fL', 'kR', 'fR'];
@@ -41,7 +41,7 @@
       [P('kn', { kL: [36, 76], fL: [36, 92], p: [52, 62] }), P('kn', { kL: [32, 76], fL: [32, 92], p: [48, 62], n: [47, 38], h: [47, 28] })]),
     E('brust_dehnung', 'Brust-Dehnung', 'stretch', 1, 'zeit', 30, false, ['Hände hinter dem Rücken verschränken, Brust öffnen.', 'Schultern sinken nach hinten unten.'], [],
       [P('st', { eL: [44, 38], hL: [48, 54], eR: [56, 38], hR: [52, 54] }), P('st', { eL: [46, 38], hL: [52, 58], eR: [58, 38], hR: [54, 58], n: [51, 22], h: [52, 12] })]),
-    E('beinrueckseite', 'Beinrückseite liegend', 'stretch', 1, 'zeit', 30, true, ['Auf dem Rücken ein Bein mit beiden Händen in der Kniekehle halten und langsam strecken.', 'Kopf und Rücken bleiben am Boden.'], [],
+    E('beinrueckseite', 'Beinrückseite liegend', 'stretch', 1, 'zeit', 30, true, ['Auf dem Rücken ein Bein mit beiden Händen in der Kniekehle halten und langsam strecken.', 'Kopf und Rücken bleiben am Boden.'], ['nerve-stretch'],
       [P('su', { kR: [62, 60], fR: [70, 44], eR: [40, 72], hR: [58, 62] }), P('su', { kR: [60, 52], fR: [64, 30], eR: [40, 70], hR: [58, 54] })]),
     // Rücken
     E('bird_dog', 'Bird Dog (Vierfüßler, Arm und Bein strecken)', 'R', 1, 'wdh', 8, true, ['Gegengleich Arm und Bein lang machen, Rücken bleibt gerade wie ein Tisch.', 'Kurz halten, langsam zurück.', 'Schmerz? Übung abbrechen.'], [],
@@ -71,7 +71,7 @@
       [P('st'), P('st', { p: [52, 62], n: [50, 34], h: [50, 24], kL: [40, 76], fL: [40, 92], kR: [66, 86], fR: [78, 92] })]),
     E('seitschritt', 'Seitschritte mit Armen', 'F', 1, 'zeit', 40, false, ['Zügig zwei Schritte zur Seite und zurück, Arme ziehen mit.', 'Leicht in den Knien bleiben.'], [],
       [P('st', { p: [44, 52], kL: [38, 72], fL: [32, 92], ...armsSide }), P('st', { p: [56, 52], kR: [62, 72], fR: [68, 92] })]),
-    E('bergsteiger', 'Bergsteiger langsam', 'F', 2, 'zeit', 30, false, ['Hohe Stützposition, Knie abwechselnd Richtung Brust ziehen.', 'Hüfte bleibt tief, Tempo kontrolliert.'], [],
+    E('bergsteiger', 'Bergsteiger langsam', 'F', 2, 'zeit', 30, false, ['Hohe Stützposition, Knie abwechselnd Richtung Brust ziehen.', 'Hüfte bleibt tief, Tempo kontrolliert.'], ['spine-load'],
       [P('pu', { kL: [44, 74], fL: [56, 84] }), P('pu', { kR: [44, 74], fR: [56, 84] })]),
     E('hampelmann', 'Hampelmann', 'F', 1, 'zeit', 40, false, ['Beine und Arme springend öffnen und schließen.', 'Weich auf den Fußballen landen.'], ['jump'],
       [P('st'), P('st', { ...armsUp, kL: [40, 70], fL: [32, 90], kR: [60, 70], fR: [68, 90] })]),
@@ -98,13 +98,13 @@
       [P('pu'), P('pu', { h: [18, 76], n: [26, 80], p: [56, 80], eL: [38, 82], eR: [39, 82], kL: [73, 82] , kR: [74, 82] })]),
     E('unterarmstuetz', 'Unterarmstütz', 'K', 1, 'zeit', 25, false, ['Auf Unterarmen und Fußspitzen (oder Knien), Körper gerade.', 'Bauch und Po fest, nicht durchhängen.'], [],
       [P('pl'), P('pl', { p: [56, 71] })]),
-    E('dips_stuhl', 'Dips am Stuhl', 'K', 2, 'wdh', 8, false, ['Hände hinter dir auf einen stabilen Stuhl, Beine aufgestellt.', 'Ellbogen nach hinten beugen, wieder hochdrücken.'], [],
+    E('dips_stuhl', 'Dips am Stuhl', 'K', 2, 'wdh', 8, false, ['Hände hinter dir auf einen stabilen Stuhl, Beine aufgestellt.', 'Ellbogen nach hinten beugen, wieder hochdrücken.'], ['neck-load'],
       [P('st', { p: [40, 56], n: [38, 30], h: [38, 20], eL: [32, 44], hL: [30, 58], eR: [33, 44], hR: [31, 58], kL: [62, 60], fL: [64, 92], kR: [63, 60], fR: [65, 92] }), P('st', { p: [40, 70], n: [38, 44], h: [38, 34], eL: [24, 52], hL: [30, 58], eR: [25, 52], hR: [31, 58], kL: [60, 66], fL: [64, 92], kR: [61, 66], fR: [65, 92] })]),
     E('wadenheben', 'Wadenheben', 'K', 1, 'wdh', 15, false, ['Auf die Zehenspitzen hochdrücken und langsam absenken.', 'Zum Gleichgewicht leicht an der Wand festhalten.'], [],
       [P('st'), P('st', { h: [50, 6], n: [50, 16], p: [50, 44], kL: [48, 64], fL: [47, 86], kR: [52, 64], fR: [53, 86] })]),
     E('pike', 'Pike-Liegestütz', 'K', 3, 'wdh', 6, false, ['Po hoch wie ein umgedrehtes V, Kopf zwischen die Hände senken.', 'Nur für Fortgeschrittene.'], ['neck-load', 'overhead-load'],
       [P('pu', { p: [56, 44], h: [24, 74], n: [30, 70] }), P('pu', { p: [56, 46], h: [26, 86], n: [32, 80], eL: [20, 78], eR: [21, 78] })]),
-    E('crunch', 'Crunch', 'K', 1, 'wdh', 12, false, ['Rückenlage, Schultern leicht anheben.', 'Nacken lang lassen.'], ['flexion-load'],
+    E('crunch', 'Crunch', 'K', 1, 'wdh', 12, false, ['Rückenlage, Schultern leicht anheben.', 'Nacken lang lassen.'], ['flexion-load', 'neck-load'],
       [P('su'), P('su', { h: [20, 74], n: [28, 80] })]),
     E('situp', 'Sit-up', 'K', 2, 'wdh', 10, false, ['Rückenlage, Oberkörper ganz aufrichten.', 'Langsam abrollen.'], ['flexion-load'],
       [P('su'), P('su', { h: [44, 50], n: [46, 60], eL: [52, 66], hL: [60, 68], eR: [53, 66], hR: [61, 68] })]),
@@ -122,7 +122,7 @@
   function banned(setup, week) {
     const b = new Set(), back = setup.back || [], any = back.some((x) => x !== 'keine');
     if (any) { b.add('twist-load'); if (week <= 4) b.add('jump'); }
-    if (back.includes('bandscheibe')) ['flexion-load', 'prone-extension', 'jump', 'spine-load'].forEach((x) => b.add(x));
+    if (back.includes('bandscheibe')) ['flexion-load', 'prone-extension', 'jump', 'spine-load', 'nerve-stretch'].forEach((x) => b.add(x));
     if (back.includes('lws')) ['flexion-load', 'prone-extension', 'spine-load'].forEach((x) => b.add(x));
     if (back.includes('hws')) ['neck-load', 'overhead-load'].forEach((x) => b.add(x));
     if (setup.level === 'einsteiger' && week <= 2) b.add('jump');
