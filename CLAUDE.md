@@ -17,7 +17,7 @@ Nutzung privat zu zweit: jede Person hat ein eigenes Konto, beide teilen sich ei
 
 **Offen:**
 1. Aufs Handy installieren (iPhone Safari → Teilen → Zum Home-Bildschirm), mit Frau einrichten.
-2. Push-Erinnerungen (Steven will: Benachrichtigung, wenn Sachen wie Trinken nicht abgehakt sind), in Planung.
+2. Push-Erinnerungen: gebaut (19.12.), Abnahme auf dem iPhone mit Steven steht aus. Spec/Plan in `docs/superpowers/`.
 
 **Später / optional:**
 - **KI-Coach** (Steven: "erst ohne, später nach"). Code ist schon da (`runCoach` in app.js, Tab ausgeblendet, `sample=null`). Plan: Supabase Edge Function mit Anthropic-API-Key als Secret, die den Prompt annimmt; Client ruft sie mit dem User-JWT auf. Dann `sample` auf diese Funktion mappen, Nav-Link `#coach` und `'coach'` in `route()` wieder rein. Aktuelles Modell nehmen.
@@ -40,6 +40,8 @@ Statische PWA, **kein Build-Schritt**, keine Runtime-Dependencies außer den mit
 | `supabase/schema.sql` | Komplettes DB-Schema, idempotent |
 | `tests/` | E2E (Playwright + Supabase-Mock) und RLS-Tests |
 | `tools/make-icons.js` | Rendert `icons/*.png` aus `icons/icon.svg` |
+| `tools/make-vapid.js` | Erzeugt ein VAPID-Schlüsselpaar (Public → `config.js`, Private nur in den Vault) |
+| `supabase/functions/jp-remind/` | Edge Function für Push-Erinnerungen. `rules.ts` = Kopie von `wScore()` aus app.js, bei Änderungen dort nachziehen. Test: `deno test supabase/functions/jp-remind/rules_test.ts` |
 
 **Herkunft:** `app.js`/`index.html`/`style.css` wurden per Skript aus einem Claude-Artifact (Single-File, `window.claude` db API) generiert. **Ab jetzt sind die Dateien hier die Quelle der Wahrheit**, direkt bearbeiten.
 
@@ -59,6 +61,7 @@ Pfade der App → Tabellen (Mapping in `store.js`):
 - Privat: alles in `jp_user_docs` (RLS `user_id = auth.uid()`)
 - Geteilt: `jp_hh_docs` (RLS `jp_is_member(household_id)`), `updated_by` setzt ein Trigger
 - Haushalt nur per RPC: `jp_create_household(p_name)`, `jp_join_household(p_code)`, `jp_my_household()`, `jp_new_join_code()`, `jp_leave_household()`. Eine Person = ein Haushalt, max. 6 Mitglieder, Join-Code 48 Bit (`XXXX-XXXX-XXXX`)
+- Push-Erinnerungen: Uhrzeit pro Widget als `remind: "HH:MM"` in `settings.widgets[]`. Geräte in `jp_push_subs` (RLS: nur eigene), schon gesendete in `jp_push_sent` (nur Server). `pg_cron`-Job `jp-remind` ruft alle 5 Min die Edge Function (Header `x-jp-secret`), Zeitzone Europe/Berlin, 10-Min-Fenster. Schlüssel im Vault (`jp_vapid_public`, `jp_vapid_private`, `jp_cron_secret`), gelesen über `jp_push_config()` (nur service_role). Gerät-Marker im Client: `localStorage['jp-push-ep']`. **Notbremse:** `select cron.unschedule('jp-remind');` Manuell testen: POST mit Secret und Body `{"at":"20:00"}`.
 - Sync: Snapshot beim Abonnieren, bei Realtime-Event (debounced 250 ms), bei `visibilitychange`/`online`, sonst Poll alle 30 s
 - Lokaler Cache: `localStorage['jp1:<uid>']` = {S, D, M, H, HHI}, `jp1:last` = letzte uid. Logout löscht alle `jp1:*`-Keys
 - Auth-Session: `localStorage['jp-auth']` (eigener storageKey, kollidiert nicht mit LagerBuddy auf demselben github.io-Origin)
