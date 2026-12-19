@@ -142,7 +142,8 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await B.page.fill('#gCode', code.toLowerCase()); await B.page.click('#gHH [data-m=join]');
   await B.page.waitForSelector('#gate[hidden]', { state: 'attached' });
   ok(await B.page.isHidden('#gate'), 'Frau ist im Haushalt');
-  await B.page.click('[data-a=look]'); await B.page.fill('#nameIn', 'Lisa'); await wait(700); await B.page.click('[data-a=lookClose]');
+  ok(!!(await B.page.waitForSelector('#look[open]', { timeout: 3000 }).catch(() => null)), 'Nach dem Beitritt fragt die App nach dem Namen (Profil-Dialog offen)');
+  await B.page.fill('#nameIn', 'Lisa'); await wait(700); await B.page.click('[data-a=lookClose]');
 
   // --- Budget: Steven bucht, Frau sieht es live ---
   await A.page.evaluate(() => { location.hash = 'budget'; }); await wait(300);
@@ -153,6 +154,14 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   const bl = await B.page.textContent('#txList');
   ok(bl.includes('Wocheneinkauf') && bl.includes('Steven'), 'Frau sieht Stevens Buchung inkl. Name: ' + bl.replace(/\s+/g, ' ').slice(0, 80));
   await B.page.screenshot({ path: OUT + 'b1_budget.png' });
+  await B.page.click('#txList [data-a=txRm] >> nth=0'); await wait(300);
+  ok((await B.page.textContent('#txList')).includes('Wocheneinkauf') && (await B.page.textContent('#txList')).includes('Wirklich löschen?'), 'Buchung löschen: erst Rückfrage, nicht sofort weg');
+  await A.page.evaluate(() => { location.hash = 'plan'; }); await wait(400);
+  await A.page.click('[data-a=addIn]'); await wait(200);
+  const nIn = await A.page.$$eval('input[data-p=income][data-f=name]', (l) => l.length);
+  await A.page.evaluate((i) => { for (const [f, v] of [['name', 'Gehalt'], ['amt', '3.200']]) { const e = document.querySelector(`input[data-p=income][data-i="${i}"][data-f=${f}]`); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }, nIn - 1); await wait(1500);
+  const plan = Object.values(DB.hd).find((r) => r.coll === 'plan')?.data;
+  ok(plan && plan.income.some((x) => x.amt === 3200), 'Monatsplan: "3.200" wird als 3.200 € gelesen');
 
   // --- Paar-Challenge: Steven startet, Frau hakt ab, Steven sieht es ---
   await A.page.evaluate(() => { location.hash = 'challenges'; }); await wait(300);
@@ -228,6 +237,8 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.screenshot({ path: OUT + 'a9_player.png' });
   await A.page.click('#spPlayer [data-a=spSkip]'); await wait(200); await A.page.click('#spPlayer [data-a=spBack]'); await wait(200);
   ok((await A.page.textContent('#spPlayer')).includes('1 von '), 'Zurück aus der Pause führt zur vorherigen Übung');
+  await A.page.click('#spPlayer [data-a=spQuit]'); await wait(200);
+  ok(await A.page.evaluate(() => document.querySelector('#sportDlg').open) && (await A.page.textContent('#spPlayer')).includes('Wirklich beenden?'), 'Training beenden: erst Rückfrage');
   await A.page.keyboard.press('Escape'); await wait(200);
   ok(await A.page.evaluate(() => document.querySelector('#sportDlg').open), 'Escape schließt den Player nicht versehentlich');
   await A.page.click('#spPlayer [data-a=spPause]'); await A.page.evaluate(() => { window.__t += 20 * 60000; }); await A.page.click('#spPlayer [data-a=spSkip]'); await wait(300);

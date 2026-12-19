@@ -9,7 +9,7 @@
   const J = ['h', 'n', 'p', 'eL', 'hL', 'eR', 'hR', 'kL', 'fL', 'kR', 'fR'];
   const base = {
     st: { h: [50, 12], n: [50, 22], p: [50, 50], eL: [45, 35], hL: [44, 48], eR: [55, 35], hR: [56, 48], kL: [48, 70], fL: [47, 92], kR: [52, 70], fR: [53, 92] },
-    q: { h: [24, 50], n: [32, 56], p: [66, 56], eL: [32, 73], hL: [32, 90], eR: [33, 73], hR: [33, 90], kL: [66, 90], fL: [84, 90], kR: [67, 90], fR: [85, 90] },
+    q: { h: [27, 52], n: [32, 56], p: [66, 56], eL: [32, 73], hL: [32, 90], eR: [33, 73], hR: [33, 90], kL: [66, 90], fL: [84, 90], kR: [67, 90], fR: [85, 90] },
     su: { h: [12, 86], n: [22, 86], p: [54, 86], eL: [30, 88], hL: [40, 90], eR: [31, 88], hR: [41, 90], kL: [70, 70], fL: [82, 90], kR: [71, 70], fR: [83, 90] },
     pr: { h: [14, 84], n: [24, 87], p: [55, 88], eL: [14, 89], hL: [4, 89], eR: [15, 89], hR: [5, 89], kL: [73, 89], fL: [92, 89], kR: [74, 89], fR: [93, 89] },
     pl: { h: [18, 62], n: [26, 66], p: [56, 72], eL: [26, 88], hL: [38, 88], eR: [27, 88], hR: [39, 88], kL: [73, 78], fL: [90, 86], kR: [74, 78], fR: [91, 86] },
@@ -44,11 +44,11 @@
     E('beinrueckseite', 'Beinrückseite liegend', 'stretch', 1, 'zeit', 30, true, ['Auf dem Rücken ein Bein mit beiden Händen in der Kniekehle halten und langsam strecken.', 'Kopf und Rücken bleiben am Boden.'], ['nerve-stretch'],
       [P('su', { kR: [62, 60], fR: [70, 44], eR: [40, 72], hR: [58, 62] }), P('su', { kR: [60, 52], fR: [64, 30], eR: [40, 70], hR: [58, 54] })]),
     // Rücken
-    E('bird_dog', 'Bird Dog (Vierfüßler, Arm und Bein strecken)', 'R', 1, 'wdh', 8, true, ['Gegengleich Arm und Bein lang machen, Rücken bleibt gerade wie ein Tisch.', 'Kurz halten, langsam zurück.', 'Schmerz? Übung abbrechen.'], [],
+    E('bird_dog', 'Bird Dog (Vierfüßler, Arm und Bein strecken)', 'R', 1, 'wdh', 8, true, ['Gegengleich Arm und Bein lang machen, Rücken bleibt gerade wie ein Tisch.', 'Kurz halten, langsam zurück.'], [],
       [P('q'), P('q', { eR: [20, 56], hR: [8, 54], kL: [82, 58], fL: [98, 56] })]),
     E('dead_bug', 'Dead Bug', 'R', 1, 'wdh', 8, true, ['Rückenlage, Arme Richtung Decke, Beine im rechten Winkel.', 'Gegengleich Arm und Bein absenken, unterer Rücken bleibt am Boden.'], [],
       [P('su', { eL: [24, 70], hL: [24, 58], eR: [25, 70], hR: [25, 58], kL: [54, 66], fL: [70, 66], kR: [55, 66], fR: [71, 66] }), P('su', { eL: [16, 80], hL: [6, 84], eR: [25, 70], hR: [25, 58], kL: [54, 66], fL: [70, 66], kR: [72, 80], fR: [90, 86] })]),
-    E('seitstuetz', 'Seitstütz', 'R', 2, 'zeit', 20, true, ['Auf den Unterarm stützen, Körper in einer Linie, Knie dürfen am Boden bleiben.', 'Ruhig atmen, nicht durchhängen.', 'Schmerz? Übung abbrechen.'], [],
+    E('seitstuetz', 'Seitstütz', 'R', 2, 'zeit', 20, true, ['Auf den Unterarm stützen, Körper in einer Linie, Knie dürfen am Boden bleiben.', 'Ruhig atmen, nicht durchhängen.'], [],
       [P('pl', { p: [56, 76], h: [18, 60] }), P('pl', { p: [56, 70], h: [18, 58] })]),
     E('beckenheben', 'Beckenheben', 'R', 1, 'wdh', 12, false, ['Rückenlage, Füße aufgestellt, Becken langsam anheben.', 'Po anspannen, oben kurz halten, nicht ins Hohlkreuz.'], [],
       [P('su'), P('su', { p: [56, 70], kL: [72, 64], kR: [73, 64] })]),

@@ -57,7 +57,7 @@ header.top .ring{grid-row:1;grid-column:2}header.top>.ib{grid-row:1;grid-column:
 .card h2>.ic{color:var(--acc)}
 :root.light .card h2>.ic{color:color-mix(in srgb,var(--acc) 70%,#000)}
 .card h2 .pill{margin-left:auto}
-.card h2 .sm{width:36px;height:36px;border-radius:12px;margin-left:auto;color:var(--mut)}
+.card h2 .sm{width:44px;height:44px;border-radius:12px;margin-left:auto;color:var(--mut)}
 .card h2 .pill+.sm{margin-left:0}
 .card h2 .sm .ic{width:18px;height:18px}
 .pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);white-space:nowrap}
@@ -188,7 +188,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
 .linkbtn{color:var(--mut);font-size:14px;text-decoration:underline;text-underline-offset:3px;justify-self:center;min-height:40px}
 #gMsg{min-height:20px;text-align:center}
 #gMsg.bad,.note.bad{color:var(--bad)}
-.code{font-size:22px;letter-spacing:.08em;flex:1;color:var(--acc)}
+.code{font-size:22px;letter-spacing:.08em;flex:1;color:var(--acc);white-space:nowrap;min-width:0;overflow-x:auto}
 .hh{display:flex;gap:12px;align-items:center}
 label.btn{cursor:pointer}
 
@@ -233,3 +233,14 @@ dialog.player{width:min(560px,100vw);max-width:100vw;height:100dvh;max-height:10
 .pl-quit{align-self:center}
 .pl-sum{display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;margin:auto 0}
 .pl-sum .row{width:100%}
+
+/* UI-Test-Fixes */
+.pill:empty{display:none}
+.brow .row{flex-wrap:wrap;row-gap:8px}
+.brow .row>b{flex:1 1 160px;min-width:0}
+details.more>summary{cursor:pointer;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:' ▾';color:var(--mut)}
+details.more[open]>summary::after{content:' ▴'}
+dialog.player{overflow-y:auto}
+@media(max-height:700px){.pl-fig{height:20dvh}.pl-ring{width:100px;height:100px}.pl-ring b{font-size:32px}.pl-reps{font-size:46px}.pl-tips{font-size:13px}.pl-name{font-size:19px}#spPlayer{gap:6px}}

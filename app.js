@@ -13,7 +13,7 @@ const addMonths=(ym,n)=>{const d=parse(ym+'-01');d.setMonth(d.getMonth()+n);retu
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
 const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:Math.abs(n)>=1000||Number.isInteger(n)?0:2}).format(n||0);
-const num=s=>{s=String(s??'').trim().replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const v=parseFloat(s);return isFinite(v)?v:0};
+const num=s=>{s=String(s??'').trim().replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const v=parseFloat(s);return isFinite(v)?v:0};
 const dec=n=>String(+(+n).toFixed(2)).replace('.',',');
 const fmtDate=k=>new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'}).format(parse(k));
 const fmtMonth=ym=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric'}).format(parse(ym+'-01'));
@@ -23,7 +23,7 @@ const MN=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','De
 const I={sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
 wallet:'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zM3 7l12-3.5V7M16.5 13.5h1.5',trophy:'M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H4.5a4 4 0 0 0 3.8 5M16 6h3.5a4 4 0 0 1-3.8 5M12 13v4M8 20h8',
 grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',spark:'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6',up:'M6 15l6-6 6 6',down:'M6 9l6 6 6-6',
-gear:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
+gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
 moon:'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',drop:'M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z',
 dumbbell:'M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11',
 target:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',repeat:'M4 11a8 8 0 0 1 14-5l2 2M20 3v5h-5M20 13a8 8 0 0 1-14 5l-2-2M4 21v-5h5',
@@ -272,6 +272,7 @@ function render(){
  $('todayBtn').hidden=cur===now;
  const sc=score(cur)??0;$('ringVal').textContent=sc;$('ringArc').style.strokeDashoffset=169.6*(1-sc/100);
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
+ document.querySelector('.top .pager').hidden=view==='budget'||view==='sport'; // Budget hat eigene Monatsleiste
  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+view));
  ({heute:rToday,budget:rBudget,challenges:rChal,jahr:rYear,coach:rCoach,sport:rSport})[view]();
 }
@@ -292,7 +293,7 @@ function rBudget(){
  $('migr').hidden=!(hasOld()&&!S.budgetMigrated&&(!db||hhReady));
  if(!b.inc){$('bHero').innerHTML=`<div class="empty">Tragt unten im Monatsplan eure Einnahmen und Fixkosten ein, dann seht ihr hier sofort, was frei ist.<br><br><a class="btn" href="#plan" data-a="toPlan">Zum Monatsplan</a></div>`;$('bPill').textContent=''}
  else{
-  const tot=Math.max(b.inc,b.fix+b.spent+b.sv),w=v=>(Math.max(0,v)/tot*100).toFixed(1)+'%',pc=v=>Math.max(0,Math.round(v/b.inc*100))+'%';
+  const tot=Math.max(b.inc,b.fix+b.spent+b.sv),w=v=>(Math.max(0,v)/tot*100).toFixed(1)+'%',pc=v=>b.inc>0?Math.min(100,Math.max(0,Math.round(v/b.inc*100)))+'%':'0%';
   $('bPill').textContent=b.free<0?'Überzogen':b.left?'Noch '+b.left+' Tage':'Abgeschlossen';$('bPill').className='pill'+(b.free<0?' bad':'');
   $('bHero').innerHTML=`<div class="row" style="align-items:flex-end"><div style="flex:1 1 220px"><div class="dot" style="font-size:clamp(40px,9vw,64px);line-height:1;color:${b.free<0?'var(--bad)':'var(--ink)'}">${esc(eur(b.free))}</div>
    <div class="mut" style="margin-top:6px">${b.perDay!=null?'≈ <b style="color:var(--ink)">'+esc(eur(b.perDay))+'</b> pro Tag für die restlichen '+b.left+' Tage':'Restbetrag dieses Monats'}</div></div>
@@ -307,8 +308,8 @@ function rBudget(){
  $('bCats').innerHTML=cats.map(c=>{const s=b.per[c.id]||0,l=+c.limit||0,over=l&&s>l;
   return `<div class="brow"><div class="row"><b>${esc(c.name||'Ohne Namen')}</b><span class="${over?'pill bad':'mut'}">${esc(eur(s))}${l?' von '+esc(eur(l)):''}</span></div>${l?`<div class="prog"><i style="width:${Math.min(100,s/l*100)}%;background:${over?'var(--bad)':'var(--acc)'}"></i></div>`:''}</div>`}).join('')+(cats.some(c=>+c.limit)?'':'<p class="note">Setzt im Monatsplan Limits pro Kategorie, dann gibt es Fortschrittsbalken.</p>');
  const tx=[...b.tx].sort((a,c)=>c.date.localeCompare(a.date)||(c.ts||0)-(a.ts||0));
- $('txCount').textContent=tx.length+' Buchungen';
- $('txList').innerHTML=tx.length?tx.map(x=>{const c=cats.find(c=>c.id===x.cat);return `<div class="tx"><div><b>${esc(eur(+x.amt))}</b> <span class="mut">${esc(c?.name||'Ohne Kategorie')}</span><small>${esc(new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'short'}).format(parse(x.date)))}${x.note?' · '+esc(x.note):''}${x.by?' · '+esc(x.by):''}</small></div><button class="ib" data-a="txRm" data-k="${esc(x.id)}" aria-label="Löschen">${ic('x')}</button></div>`}).join(''):'<div class="empty">Noch keine Ausgaben in diesem Monat.</div>';
+ $('txCount').textContent=tx.length+(tx.length===1?' Buchung':' Buchungen');
+ $('txList').innerHTML=tx.length?tx.map(x=>{const c=cats.find(c=>c.id===x.cat);return `<div class="tx"><div><b>${esc(eur(+x.amt))}</b> <span class="mut">${esc(c?.name||'Ohne Kategorie')}</span><small>${esc(new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'short'}).format(parse(x.date)))}${x.note?' · '+esc(x.note):''}${x.by?' · '+esc(x.by):''}</small></div><button class="${armDel===x.id?'chip':'ib'}" data-a="txRm" data-k="${esc(x.id)}" aria-label="Löschen">${armDel===x.id?'Wirklich löschen?':ic('x')}</button></div>`}).join(''):'<div class="empty">Noch keine Ausgaben in diesem Monat.</div>';
  const y=bm.slice(0,4),ms=MN.map((_,i)=>y+'-'+pad(i+1)),vals=ms.map(m=>budgetOf(m).spent),mx=Math.max(...vals,1);
  $('bYear').innerHTML=ms.map((m,i)=>`<div class="${m===bm?'cur':''}"><i class="${vals[i]?'':'n'}" style="height:${Math.max(3,vals[i]/mx*100)}%"></i>${MN[i][0]}</div>`).join('');
  const tot=vals.reduce((a,v)=>a+v,0);$('bYearNote').textContent=tot?'Gesamt '+y+': '+eur(tot)+' variable Ausgaben':'Noch keine Ausgaben in '+y+'.';
@@ -327,13 +328,13 @@ function rPlan(){
 function rCouple(){
  const el=$('cpActive');
  if(!db){el.innerHTML='<div class="empty">Paar-Challenges brauchen einen gemeinsamen Haushalt. Melde dich an und lade deine Partnerin oder deinen Partner über das Zahnrad ein.</div>';$('cpNew').hidden=true;$('cpPill').textContent='';return}
- $('cpNew').hidden=false;
+ $('cpNew').hidden=false;{const m=$('cpMore');if(m&&!m.dataset.init){m.open=!Object.values(H.ch).filter(inRange).length;m.dataset.init=1}};
  const list=Object.values(H.ch).sort((a,b)=>(a.ts||0)-(b.ts||0));
  $('cpPill').textContent=list.length?list.length+' aktiv':'';
  el.innerHTML=list.length?list.map(c=>{const s=cstat(c),jl=s.jok-s.missed,ns=s.people.map(s.cnt),top=Math.max(...ns),lead=ns.filter(n=>n===top).length===1&&top>0&&s.people.length>1;
   return `<div class="cc"><div class="cch"><div class="badge dot">${s.fin?'✓':s.dayN}<small>${s.fin?'fertig':'von '+c.len}</small></div><div><b>${esc(c.title)}</b><span class="mut">${lv(c.lv||1)}Zusammen geschafft: ${s.both} · ${jl>=0?'Team-Joker: '+jl+' von '+s.jok:'Joker aufgebraucht, weiter geht\'s'}</span><div class="prog"><i style="width:${Math.min(100,s.both/c.len*100)}%"></i></div></div><button class="${armDel===c.id?'chip':'ib'}" data-a="cRm" data-k="${esc(c.id)}" aria-label="Beenden">${armDel===c.id?'Wirklich beenden?':ic('x')}</button></div>
   ${s.people.map((p,i)=>{const n=ns[i],on=p.log?.[cur],mine=p.uid===me;return `<div class="pr"><span class="av${mine?'':' b'}">${esc((p.uid===me?(S.name||'Du'):pname(p))[0].toUpperCase())}</span><div><div class="row" style="justify-content:space-between"><b style="flex:none">${esc(pname(p))}${lead&&n===top?' <span class="pill">führt</span>':''}</b><span class="mut" style="flex:none">${n} ${n===1?'Tag':'Tage'}</span></div><div class="prog"><i style="width:${Math.min(100,n/c.len*100)}%${mine?'':';background:var(--g2c)'}"></i></div></div>${mine?coupleBtn(c):`<span class="pill${on?'':' off'}">${on?'Heute ✓':'Heute offen'}</span>`}</div>`}).join('')}
-  ${s.people.length<2?'<p class="note">Dein Partner erscheint hier, sobald er zum ersten Mal abhakt.</p>':''}</div>`}).join(''):'<div class="empty">Noch keine Paar-Challenge. Startet unten eure erste.</div>';
+  ${s.people.length<2?'<p class="note">Die andere Person erscheint hier nach ihrem ersten Haken.</p>':''}</div>`}).join(''):'<div class="empty">Noch keine Paar-Challenge. Startet unten eure erste.</div>';
  $('cpCat').innerHTML=CCAT.map(([t,n,l],i)=>`<div class="ch"><div class="badge dot">${n}<small>Tage</small></div><div><b>${esc(t)}</b><span class="mut">${lv(l)}${['','Leicht','Mittel','Hart'][l]}</span></div><button class="chip" data-a="cAdd" data-k="${i}">Starten</button></div>`).join('');
 }
 function rChal(){
@@ -343,10 +344,11 @@ function rChal(){
  $('chActive').innerHTML=list.length?list.map(c=>{const s=chal(c),on=c.log?.[cur],can=diff(c.start,cur)>=0&&diff(c.start,cur)<c.len,jl=s.jok-s.missed;
   return `<div class="ch"><div class="badge dot">${s.fin?'✓':s.dayN}<small>${s.fin?'fertig':'von '+c.len}</small></div><div><b>${esc(c.title)}</b><span class="mut">${lv(c.lv||1)}${s.done} erledigt · ${jl>=0?'Joker übrig: '+jl+' von '+s.jok:'Joker aufgebraucht, weiter geht\'s'}</span><div class="prog"><i style="width:${Math.min(100,s.done/c.len*100)}%"></i></div></div>
   <div class="row" style="flex-wrap:nowrap;gap:6px">${(can&&!s.fin)||on?`<button class="${on?'btn':'chip'}" data-a="chDo" data-k="${esc(c.id)}">${on?'Heute ✓':'Abhaken'}</button>`:''}<button class="ib" data-a="chRm" data-k="${esc(c.id)}" aria-label="Beenden">${ic('x')}</button></div></div>`}).join(''):'<div class="empty">Keine laufende Challenge. Such dir unten eine aus.</div>';
- $('chCat').innerHTML=CATALOG.map(([g,items],gi)=>`<div class="cat">${esc(g)}</div>`+items.map(([t,n,l],ii)=>`<div class="ch"><div class="badge dot">${n}<small>Tage</small></div><div><b>${esc(t)}</b><span class="mut">${lv(l)}${['','Leicht','Mittel','Hart'][l]}</span></div><button class="chip" data-a="chAdd" data-k="${gi}-${ii}">Starten</button></div>`).join('')).join('');
+ {const m=$('chMore');if(m&&!m.dataset.init){m.open=!(S.challenges||[]).length;m.dataset.init=1}}$('chCat').innerHTML=CATALOG.map(([g,items],gi)=>`<div class="cat">${esc(g)}</div>`+items.map(([t,n,l],ii)=>`<div class="ch"><div class="badge dot">${n}<small>Tage</small></div><div><b>${esc(t)}</b><span class="mut">${lv(l)}${['','Leicht','Mittel','Hart'][l]}</span></div><button class="chip" data-a="chAdd" data-k="${gi}-${ii}">Starten</button></div>`).join('')).join('');
 }
 
-function rYear(){
+function yearScroll(){const s=document.querySelector('#v-jahr .scroll'),t=todayK();if(!s||cur.slice(0,4)!==t.slice(0,4))return;const j1=t.slice(0,4)+'-01-01',wk=Math.floor((dow(j1)+diff(j1,t))/7);s.scrollLeft=Math.max(0,s.scrollWidth*wk/53-s.clientWidth/2)}
+function rYear(){setTimeout(yearScroll,0);
  const y=+cur.slice(0,4),j1=`${y}-01-01`,n=diff(j1,`${y+1}-01-01`),off=dow(j1),now=todayK();
  let h='';for(let i=0;i<off;i++)h+='<i style="visibility:hidden"></i>';
  const scs=[];let best=0,run=0;
@@ -367,7 +369,7 @@ function rCoach(){
 }
 
 /* ---------- Widget-Einstellungen ---------- */
-function openCfg(w){draft=structuredClone(w);rCfg();if(!$('wdlg').open)$('wdlg').showModal()}
+function openCfg(w){draft=structuredClone(w);rCfg();if(!$('wdlg').open){$('wdlg').showModal();const h=$('wbody').querySelector('h2');h?.setAttribute('tabindex','-1');h?.focus()}}
 function rCfg(){
  const w=draft,T=WT[w.type],c=w.cfg;
  const f=([k,l,t,o])=>{const v=c[k];
@@ -455,7 +457,7 @@ document.addEventListener('click',e=>{
   case 'whideD':{const w=S.widgets.find(x=>x.id===draft.id);if(w)w.on=false;draft=null;$('wdlg').close();sv('settings');break}
   case 'wdel':S.widgets=S.widgets.filter(x=>x.id!==draft.id);draft=null;$('wdlg').close();sv('settings');break;
   case 'txCat':txCat=k;render();break;
-  case 'txRm':rmTx(k);render();break;
+  case 'txRm':if(armDel!==k){armDel=k;render();setTimeout(()=>{if(armDel===k){armDel=null;render()}},4000);break}armDel=null;rmTx(k);render();break;
   case 'addIn':case 'addFix':case 'addCat':if(planWait)break;{const P=editPlan();if(a==='addIn')P.income.push({id:uid(),name:'',amt:0});else if(a==='addFix')P.fixed.push({id:uid(),name:'',amt:0});else P.cats.push({id:uid(),name:'',limit:0});sv('hh')}break;
   case 'pRm':if(planWait)break;editPlan()[t.dataset.p].splice(+k,1);sv('hh');break;
   case 'migr':{if(planWait)break;if(!H.plan&&S.budget){H.plan={...structuredClone(DEFPLAN),...structuredClone(S.budget)};save('hh')}
@@ -491,6 +493,7 @@ function onInput(e){
  else if(t.dataset.p){if(db&&!hhReady)return;const x=editPlan()[t.dataset.p][+t.dataset.i];if(x){x[t.dataset.f]=t.dataset.f==='name'?t.value:num(t.value);later('p',()=>{save('hh');if(view==='budget')rBudget()})}}
 }
 document.addEventListener('input',onInput);
+document.addEventListener('click',e=>{const r=e.target.closest?.('.slide input[data-in=gym]');if(!r||+r.value>=90)return;const sp=r.parentNode.querySelector('span');if(!sp||sp.dataset.hint)return;const o=sp.textContent;sp.dataset.hint=1;sp.textContent='Zum Abhaken nach rechts wischen';setTimeout(()=>{sp.textContent=o;delete sp.dataset.hint},1600)});
 document.addEventListener('change',e=>{
  const t=e.target,d=day(),inn=t.dataset.in;
  if(draft&&t.closest('#wdlg')){draftInput(t);return}
@@ -597,6 +600,7 @@ $('gLogin').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.currentTarget,email=$('gMail').value.trim(),password=$('gPass').value;
  const signup=e.submitter?.dataset.m==='signup';
  if(!email||!password){gmsg('E-Mail und Passwort eintragen.',1);return}
+ if(signup&&password.length<8){gmsg('Das Passwort braucht mindestens 8 Zeichen.',1);return}
  busyBtn(f,true);gmsg(signup?'Lege Konto an…':'Melde an…');
  try{
   if(signup){
@@ -627,14 +631,14 @@ $('gReset').addEventListener('submit',async e=>{
 });
 $('gHH').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.currentTarget,join=e.submitter?.dataset.m==='join';
- const code=$('gCode').value.trim();
+ const raw=$('gCode').value.toUpperCase().replace(/[^A-Z0-9]/g,''),code=raw.length===12?raw.match(/.{4}/g).join('-'):$('gCode').value.trim(); // Leerzeichen, Kleinbuchstaben, fehlende Striche egal
  if(join&&!code){gmsg('Trag den Code ein, den du bekommen hast.',1);$('gCode').focus();return}
  busyBtn(f,true);gmsg(join?'Trete bei…':'Lege Haushalt an…');
  const{data,error}=join?await sb.rpc('jp_join_household',{p_code:code}):await sb.rpc('jp_create_household',{p_name:$('gHName').value.trim()||'Zuhause'});
  busyBtn(f,false);
  if(error){gmsg(hhErr(error),1);return}
  await enter(account);
- if(!join)openLook();
+ openLook();if(join&&!S.name)setTimeout(()=>$('nameIn')?.focus(),150); // auch nach dem Beitritt nach dem Namen fragen
 });
 $('gOut').addEventListener('click',()=>logout());
 $('gOut2').addEventListener('click',()=>logout());
@@ -701,7 +705,7 @@ function spPick(a,k){const d=spDraft;if(!d)return;
  if(!d.back.length)d.back=['keine'];render()}
 function spSave(){const d=spDraft;if(!d||!d.goals.length)return;const prev=S.sport||{};
  S.sport={...prev,goals:d.goals,level:d.level,days:d.days,minutes:d.minutes,back:d.back,done:prev.done||0,adj:prev.adj||1};
- const mv=S.widgets.find(w=>w.type==='move');if(mv){mv.cfg.perWeek=d.days;if(!mv.cfg.units.some(u=>u.k==='home'))mv.cfg.units.push({k:'home',t:'Hometrainer'})}
+ const mv=S.widgets.find(w=>w.type==='move');if(mv){mv.cfg.perWeek=d.days;const hu=mv.cfg.units.find(u=>u.k==='home');if(hu)hu.t='Zuhause';if(!mv.cfg.units.some(u=>u.k==='home'))mv.cfg.units.push({k:'home',t:'Zuhause'})}
  spDraft=null;save('settings');render()}
 function spSetupHtml(d){
  const chips=(a,list,on)=>'<div class="cats">'+list.map(([k,t])=>`<button class="chip${on(k)?' on':''}" data-a="${a}" data-k="${k}" aria-pressed="${on(k)}">${esc(t)}</button>`).join('')+'</div>';
@@ -781,7 +785,7 @@ function spCtl(c){if(!SP)return;
  if(c==='done'){SP.rest=false;return spNext()} // nach Wiederholungen kommt die Pause mit Vorschau
  if(c==='skip'){SP.rest=true;return spNext()}
  if(c==='back'){const wasRest=SP.rest;SP.rest=false;SP.i=Math.max(0,SP.i-(wasRest?0:1));spReset();spSay(spAnn());return spDraw()}
- if(c==='quit')spClose()}
+ if(c==='quit'){if(!SP.quitArm){SP.quitArm=1;setTimeout(()=>{if(SP?.quitArm){SP.quitArm=0;spDraw()}},4000);return spDraw()}spClose()}}
 function spClose(){if(!SP)return;clearInterval(SP.iv);cancelAnimationFrame(SP.raf);try{SP.lock?.release()}catch(e){}try{SP.ac?.close()}catch(e){}try{window.speechSynthesis?.cancel()}catch(e){}SP=null;$('sportDlg').close();render()}
 function spSummary(){const act=spNow()-SP.start-SP.pausedTotal-(SP.paused?spNow()-SP.pauseAt:0);SP.sum={min:Math.max(1,Math.round(act/60000)),n:SP.x.main.length};spBeep(true);spSay('Geschafft! Stark gemacht.');spDraw()}
 function spFinish(r){if(!SP?.sum)return;const sp=S.sport,t=todayK(),d=D[t]||(D[t]={}),min=SP.sum.min;
@@ -803,15 +807,15 @@ function spDraw(tickOnly){const el=$('spPlayer');if(!SP||!el)return;
   :s.mode==='zeit'?`<div class="pl-ring">${ringSvg(d?l/d:0)}<b class="dot">${l}</b></div><div class="pl-lbl">Sekunden</div>`
   :`<div class="pl-reps dot">${s.reps}×</div><button class="btn" data-a="spDone" style="width:100%">Fertig</button>`;
  if(tickOnly&&el.querySelector('.pl-ring b')&&(SP.rest||s.mode==='zeit')){el.querySelector('.pl-ring').outerHTML=`<div class="pl-ring">${ringSvg(d?l/d:0)}<b class="dot">${l}</b></div>`;return}
- el.innerHTML=`<div class="pl-top"><span class="pill">${esc(s.phase)} · ${SP.i+1} von ${SP.steps.length}</span><button class="chip" data-a="spMute" aria-pressed="${!S.sport.muted}">${S.sport.muted?'Ton an':'Ton aus'}</button></div>
+ el.innerHTML=`<div class="pl-top"><span class="pill">${esc(s.phase)} · ${SP.steps.slice(0,SP.i+1).filter(x=>x.phase===s.phase).length} von ${SP.steps.filter(x=>x.phase===s.phase).length}</span><button class="chip" data-a="spMute" aria-label="Ton umschalten">Ton: ${S.sport.muted?'aus':'an'}</button></div>
   <div id="spFig" class="pl-fig"></div>
   <h2 class="pl-name">${SP.rest?'Als Nächstes: ':''}${esc(SP.rest&&ne?ne.name:e.name)}${(SP.rest?nx?.side:s.side)?`<small>${esc(SP.rest?nx.side:s.side)}</small>`:''}</h2>
   ${big}
   <ul class="pl-tips">${(SP.rest&&ne?ne:e).tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
   ${!SP.rest&&e.goal==='R'?'<p class="note">Schmerz? Übung abbrechen.</p>':''}
   ${!SP.rest&&ne?`<p class="mut pl-next">Als Nächstes: ${esc(ne.name)}</p>`:''}
-  <div class="pl-ctl"><button class="ib" data-a="spBack" aria-label="Zurück">${ic('left')}</button><button class="btn" data-a="spPause">${SP.paused?'Weiter':'Pause'}</button><button class="ib" data-a="spSkip" aria-label="Überspringen">${ic('right')}</button></div>
-  <button class="chip pl-quit" data-a="spQuit">Training beenden (wird nicht gezählt)</button>`}
+  <div class="pl-ctl"><button class="ib" data-a="spBack" aria-label="Zurück">${ic('left')}</button><button class="btn" data-a="spPause">${SP.paused?'Weiter':'Anhalten'}</button><button class="ib" data-a="spSkip" aria-label="Überspringen">${ic('right')}</button></div>
+  <button class="chip pl-quit" data-a="spQuit">${SP.quitArm?'Wirklich beenden? Wird nicht gezählt':'Training beenden'}</button>`}
 
 /* ---------- Vergleich mit Partnerin/Partner (Werte: stat.js, Doc household/main/stat/<uid>_<datum>) ---------- */
 const statT={},statLast={};
@@ -853,7 +857,7 @@ function partnerStat(type,k){
 function cmpBlock(w){
  const m=JPStat.statOf([w],D,cur)[w.type],o=partnerStat(w.type,cur),pc=p=>Math.round((p||0)*100)+' %';
  if(!m)return '';
- if(!o)return `<p class="cmp cmph mut">${esc(partnerName())} teilt das noch nicht.</p>`;
+ if(!o)return !partnerLatest()&&(HHI?.members||1)<2?'<p class="cmp cmph mut">Lade jemanden in deinen Haushalt ein, dann seht ihr euch hier im Vergleich.</p>':`<p class="cmp cmph mut">${esc(partnerName())} teilt das noch nicht.</p>`;
  const vis=p=>w.type==='water'?glass(p):`<div class="prog"><i style="width:${Math.round((p||0)*100)}%"></i></div>`;
  const col=(n,s,c)=>`<div class="cmpc${c}"><b>${esc(n)}</b>${vis(s.p)}<span class="dot">${pc(s.p)}</span><small>${esc(s.t)}</small></div>`;
  return `<div class="cmp${w.type==='water'?' cmpw':''}" role="group" aria-label="Du ${pc(m.p)}, ${esc(o.name)} ${pc(o.p)}">${col('Du',m,'')}${col(o.name,o,' o')}</div>`;
@@ -908,10 +912,11 @@ function rHousehold(){
  if(!HHI){el.innerHTML='<p class="mut">Kein Haushalt verbunden.</p>';return}
  el.innerHTML=`<div class="hh"><div><b>${esc(HHI.name||'Zuhause')}</b><div class="mut">${HHI.members||1} ${HHI.members>1?'Personen':'Person'} · ${esc(account?.email||'')}</div></div></div>
  <div class="f" style="margin-top:12px">Einladungs-Code für deine Partnerin oder deinen Partner</div>
- <div class="row" style="margin-top:4px"><b class="dot code" id="hhCode">${esc(HHI.join_code||'')}</b><button class="chip" type="button" id="hhCopy" style="flex:none">Kopieren</button><button class="chip" type="button" id="hhNew" style="flex:none">Neu</button></div>
+ <div class="row" style="margin-top:4px"><b class="dot code" id="hhCode">${esc(HHI.join_code||'')}</b>${navigator.share?'<button class="chip" type="button" id="hhShare" style="flex:none">Teilen</button>':''}<button class="chip" type="button" id="hhCopy" style="flex:none">Kopieren</button><button class="chip" type="button" id="hhNew" style="flex:none">Neu</button></div>
  <p class="note">Sie oder er erstellt ein eigenes Konto und gibt diesen Code ein. Danach teilt ihr Budget und Paar-Challenges. Alles andere bleibt privat.</p>
  <div class="row" style="margin-top:10px"><button class="btn ghost" type="button" id="bkOut">Backup laden</button><label class="btn ghost" style="flex:none">Backup einspielen<input type="file" id="bkIn" accept="application/json" hidden></label></div>
  <button class="btn ghost" type="button" id="hhLogout" style="width:100%;margin-top:10px">Abmelden</button>`;
+ if($('hhShare'))$('hhShare').onclick=()=>navigator.share({title:'Jahresplaner',text:'Unser Haushalts-Code für den Jahresplaner: '+HHI.join_code,url:location.origin+location.pathname}).catch(()=>{});
  $('hhCopy').onclick=async()=>{try{await navigator.clipboard.writeText(HHI.join_code);$('hhCopy').textContent='Kopiert ✓'}catch(e){$('hhCopy').textContent='Bitte abtippen'}};
  $('hhNew').onclick=async()=>{if(!confirm('Neuen Code erzeugen? Der alte gilt dann nicht mehr. Wer schon drin ist, bleibt drin.'))return;const{data,error}=await sb.rpc('jp_new_join_code');if(!error){HHI.join_code=data;cache();rHousehold()}};
  $('hhLogout').onclick=()=>logout();

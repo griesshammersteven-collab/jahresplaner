@@ -51,7 +51,7 @@
 
  <div class="card wide"><h2><i data-i="wallet"></i>Frei diesen Monat<span class="pill" id="bPill"></span></h2>
   <div id="bHero"></div>
-  <p class="note"><b>Gemeinsames Haushaltsbudget:</b> Alle in eurem Haushalt sehen dieses Budget und buchen mit. Alles unter „Heute", „Challenges" (außer Paar-Challenges) und „Jahr" bleibt privat.</p></div>
+  <p class="note"><b>Gemeinsames Haushaltsbudget:</b> Alle in eurem Haushalt sehen dieses Budget und buchen mit. Alles unter „Heute“, „Challenges“ (außer Paar-Challenges) und „Jahr“ bleibt privat.</p></div>
 
  <div class="card"><h2><i data-i="plus"></i>Ausgabe erfassen</h2>
   <form id="txForm">
@@ -74,7 +74,7 @@
    <div><h3>Einnahmen</h3><div id="pIn"></div><button class="chip" data-a="addIn"><i data-i="plus"></i>Einnahme</button></div>
    <div><h3>Fixkosten</h3><div id="pFix"></div><button class="chip" data-a="addFix"><i data-i="plus"></i>Fixkosten</button></div>
    <div><h3>Kategorie-Budgets</h3><div id="pCat"></div><button class="chip" data-a="addCat"><i data-i="plus"></i>Kategorie</button></div>
-   <div><h3>Sparziel pro Monat</h3><input id="pSave" inputmode="decimal" placeholder="0 €"><p class="note">Wird vom freien Geld abgezogen, bevor „frei pro Tag" berechnet wird.</p></div>
+   <div><h3>Sparziel pro Monat</h3><input id="pSave" inputmode="decimal" placeholder="0 €"><p class="note">Wird vom freien Geld abgezogen, bevor „frei pro Tag“ berechnet wird.</p></div>
   </div></div>
 </div>
 </section>
@@ -84,13 +84,13 @@
  <div class="card wide"><h2><i data-i="heart"></i>Paar-Challenges<span class="pill" id="cpPill"></span></h2>
   <p class="mut" style="margin-top:0">Gemeinsam durchziehen. Ihr seht, wer heute schon abgehakt hat. Ein Tag zählt fürs Team, wenn ihr beide abgehakt habt.</p>
   <div id="cpActive"></div>
-  <div id="cpNew"><div class="cat">Zusammen starten</div><div id="cpCat"></div>
+  <div id="cpNew"><details id="cpMore" class="more"><summary class="cat">Zusammen starten</summary><div id="cpCat"></div></details>
   <form class="row" id="cpForm" style="margin-top:14px"><input type="text" id="cpTitle" placeholder="Eigene Paar-Challenge, z.B. 30 Tage Date-Night-Ritual"><input type="number" id="cpDays" min="3" max="100" value="21" aria-label="Tage" style="flex:0 1 90px"><button class="btn" style="flex:none">Starten</button></form></div></div>
  <div class="card wide"><h2><i data-i="trophy"></i>Deine Challenges<span class="pill" id="chPill"></span></h2>
   <p class="mut" style="margin-top:0">5 bis 30 Tage. Ein verpasster Tag kostet einen Joker, nie einen Reset.</p>
   <div id="chActive"></div></div>
  <div class="card wide"><h2><i data-i="plus"></i>Neue eigene Challenge</h2>
-  <div id="chCat"></div>
+  <details id="chMore" class="more"><summary class="cat">Vorschläge</summary><div id="chCat"></div></details>
   <form class="row" id="chForm" style="margin-top:14px"><input type="text" id="chTitle" placeholder="Eigene Challenge, z.B. 30 Tage kalt duschen"><input type="number" id="chDays" min="3" max="100" value="21" aria-label="Tage" style="flex:0 1 90px"><button class="btn" style="flex:none">Starten</button></form></div>
 </div>
 </section>
@@ -102,7 +102,7 @@
   <div class="stats" id="yStats"></div></div>
  <div class="card"><h2><i data-i="chart"></i>Letzte 7 Tage</h2><div class="bars" id="wBars"></div></div>
  <div class="card"><h2><i data-i="flame"></i>So zählt der Score</h2>
-  <p class="mut" style="margin:0">Jedes Widget mit „Zählt zum Tages-Score" fließt ein: Ziele erreicht, Checkboxen abgehakt, Zähler gefüllt. Training zählt nur an deinen Trainingstagen. Tippe auf einen Tag im Raster, um ihn zu öffnen.</p></div>
+  <p class="mut" style="margin:0">Jedes Widget mit „Zählt zum Tages-Score“ fließt ein: Ziele erreicht, Checkboxen abgehakt, Zähler gefüllt. Training zählt nur an deinen Trainingstagen. Tippe auf einen Tag im Raster, um ihn zu öffnen.</p></div>
 </div>
 </section>
 
@@ -129,7 +129,7 @@
  <div class="designs" id="designs"></div>
  <label class="f">Glas-Unschärfe<input type="range" id="blurIn" min="0" max="40"></label>
  <p class="note">Design, Name und Widgets gelten nur für dich. Deine Partnerin oder dein Partner stellt sich ein eigenes ein.</p>
- <p class="note">Als App aufs Handy: iPhone in Safari „Teilen" → „Zum Home-Bildschirm“, Android in Chrome Menü → „App installieren“.</p>
+ <p class="note">Als App aufs Handy: iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“, Android in Chrome Menü → „App installieren“.</p>
  <div class="f" style="margin-top:16px">Haushalt &amp; Konto</div>
  <div id="hhBox"></div>
  <div id="pushBox"></div>
