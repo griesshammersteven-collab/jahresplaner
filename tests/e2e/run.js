@@ -216,6 +216,31 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   ok(await A.page.isVisible('#spAck'), 'Rücken-Angaben geändert: Hinweis muss neu bestätigt werden');
   await A.page.click('[data-a=spAckOk]'); await wait(300);
 
+  // --- Sport-Player: Einheit durchspielen (vorgespulte Uhr, ohne Sprachausgabe) ---
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  await A.page.click('.card[data-w=move] [data-a=unit][data-k=kraft]'); await wait(100);
+  await A.page.fill('.card[data-w=move] input[data-in=min]', '10'); await wait(100);
+  await A.page.evaluate(() => { const r = document.querySelector('.card[data-w=move] input[data-in=gym]'); r.value = 100; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
+  await wait(700);
+  await A.page.evaluate(() => { location.hash = 'sport'; window.__t = Date.now(); window.__sportNow = () => window.__t; Object.defineProperty(window, 'speechSynthesis', { value: undefined, configurable: true }); }); await wait(300);
+  await A.page.click('[data-a=spStart]'); await wait(300);
+  ok(await A.page.isVisible('#sportDlg[open] .fig') && (await A.page.textContent('#spPlayer')).includes('Aufwärmen'), 'Player startet mit Strichfigur und Aufwärmen');
+  await A.page.screenshot({ path: OUT + 'a9_player.png' });
+  await A.page.click('#spPlayer [data-a=spSkip]'); await wait(200); await A.page.click('#spPlayer [data-a=spBack]'); await wait(200);
+  ok((await A.page.textContent('#spPlayer')).includes('1 von '), 'Zurück aus der Pause führt zur vorherigen Übung');
+  for (let i = 0; i < 400 && !(await A.page.$('#spSum')); i++) {
+    if (await A.page.$('#spPlayer [data-a=spDone]')) await A.page.click('#spPlayer [data-a=spDone]');
+    else await A.page.evaluate(() => { window.__t += 61000; });
+    await wait(260);
+  }
+  ok(!!(await A.page.$('#spSum')), 'Einheit bis zur Zusammenfassung durchgespielt');
+  await A.page.click('[data-a=spRate][data-k=schwer]'); await wait(900);
+  const tk = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+  const dd = DB.ud[DB.sess.steven + '/d' + tk]?.data || {}, sp2 = DB.ud[DB.sess.steven + '/settings'].data.sport;
+  ok(dd.gym === true && dd.unit === 'kraft' && +dd.min > 10 && dd.sport?.done && dd.sport.rating === 'schwer', 'Training abgehakt, Einheit bleibt, Minuten addiert (' + dd.unit + ', ' + dd.min + ' Min)');
+  ok(sp2.done === 1 && Math.abs(sp2.adj - 0.9) < 1e-9, 'Plan rückt vor (done=1), zu schwer → leichter (adj ' + sp2.adj + ')');
+  ok(!(await A.page.$('#sportDlg[open]')) && (await A.page.textContent('#v-sport')).includes('Min'), 'Player zu, Verlauf zeigt die Einheit');
+
   // --- Privatsphäre: Tagesdaten getrennt ---
   await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
   const udA = Object.values(DB.ud).filter((r) => r.user_id === DB.sess.steven).map((r) => r.id);

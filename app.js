@@ -432,6 +432,9 @@ document.addEventListener('click',e=>{
   case 'spEdit':spDraft=structuredClone(S.sport);render();break;
   case 'spCancel':spDraft=null;render();break;
   case 'spStart':spPlay();break;
+  case 'spPause':spCtl('pause');break;case 'spSkip':spCtl('skip');break;case 'spBack':spCtl('back');break;
+  case 'spDone':spCtl('done');break;case 'spQuit':spCtl('quit');break;case 'spMute':S.sport.muted=!S.sport.muted;save('settings');spDraw();break;
+  case 'spRate':spFinish(k);break;
   case 'hd':{const x=day(k);x.habit=!x.habit;save('d'+k);render();break}
   case 'stStart':case 'stReset':{const w=S.widgets.find(x=>x.id===k);if(w){w.cfg.start=todayK();sv('settings')}break}
   case 'supp':(d.supps||(d.supps={}))[k]=!d.supps[k];sv();break;
@@ -739,6 +742,73 @@ function rSport(){
    <button class="chip" data-a="spEdit" style="margin-top:12px">Plan ändern</button></div>`;
  
 }
+
+/* ---------- Sport-Player: Uhr über Zeitstempel (läuft im Hintergrund richtig weiter), Ansage, Pieps, Wake Lock ---------- */
+let SP=null;
+const spNow=()=>(window.__sportNow||Date.now)(); // __sportNow: Testhaken zum Vorspulen
+function spSteps(x){const out=[],ph=[['warm','Aufwärmen'],['main','Training'],['cool','Dehnen']];
+ for(const[k,l]of ph)for(const s of x[k])for(const side of s.side?['Linke Seite','Rechte Seite']:[''])out.push({...s,side,phase:l});
+ return out}
+function spPlay(){
+ const sp=S.sport,x=JPSport.session(sp,sp.done||0,sp.adj);
+ SP={x,steps:spSteps(x),i:0,rest:false,t0:spNow(),start:spNow(),paused:0,pauseAt:0,beeped:-1,raf:0,iv:0,lock:null,ac:null};
+ try{SP.ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
+ spLock();$('sportDlg').showModal();spSay(spAnn());spDraw();
+ SP.iv=setInterval(spTick,200);SP.raf=requestAnimationFrame(spFig);
+}
+async function spLock(){try{SP.lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(SP&&document.visibilityState==='visible'){spLock();spTick()}});
+function spSay(t){if(!SP||S.sport.muted||!t)return;const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance)return;
+ try{ss.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';ss.speak(u)}catch(e){}}
+function spBeep(hi){if(!SP?.ac||S.sport.muted)return;try{const o=SP.ac.createOscillator(),g=SP.ac.createGain();o.frequency.value=hi?1320:880;g.gain.value=.15;o.connect(g);g.connect(SP.ac.destination);o.start();o.stop(SP.ac.currentTime+(hi?.3:.12))}catch(e){}}
+const spCur=()=>SP.steps[SP.i];
+const spDur=()=>SP.rest?spCur().rest:(spCur().mode==='zeit'?spCur().work:0);
+function spAnn(){const s=spCur();if(!s)return '';const e=JPSport.EX.find(x=>x.id===s.ex);return (SP.i===0?s.phase+'. ':'')+e.name+(s.side?', '+s.side:'')+(s.mode==='wdh'?', '+s.reps+' Wiederholungen':', '+s.work+' Sekunden')}
+function spLeft(){return Math.max(0,spDur()-((SP.paused?SP.pauseAt:spNow())-SP.t0)/1000)}
+function spTick(){if(!SP||SP.paused||SP.sum)return;
+ if(spDur()>0){const l=spLeft();if(l<=3&&l>0&&Math.ceil(l)!==SP.beeped){SP.beeped=Math.ceil(l);spBeep(false)}
+  if(l<=0)return spNext()}
+ spDraw(true)}
+function spNext(){const s=spCur();
+ if(!SP.rest&&s.rest>0&&SP.i<SP.steps.length-1){SP.rest=true;SP.t0=spNow();SP.beeped=-1;spBeep(true);const n=SP.steps[SP.i+1],e=JPSport.EX.find(x=>x.id===n.ex);spSay('Pause. Als Nächstes: '+e.name+(n.side?', '+n.side:''));return spDraw()}
+ SP.rest=false;SP.i++;SP.t0=spNow();SP.beeped=-1;
+ if(SP.i>=SP.steps.length)return spSummary();
+ const c=spCur();if(c.phase!==SP.steps[SP.i-1].phase)spSay(c.phase+'. '+spAnn());else spSay(spAnn());spDraw()}
+function spCtl(c){if(!SP)return;
+ if(c==='pause'){if(SP.paused){SP.t0+=spNow()-SP.pauseAt;SP.paused=0}else{SP.paused=1;SP.pauseAt=spNow()}return spDraw()}
+ if(c==='skip'||c==='done'){SP.rest=true;SP.t0=spNow()-1e9;return spNext()}
+ if(c==='back'){const wasRest=SP.rest;SP.rest=false;SP.i=Math.max(0,SP.i-(wasRest?0:1));SP.t0=spNow();SP.beeped=-1;spSay(spAnn());return spDraw()}
+ if(c==='quit')spClose()}
+function spClose(){if(!SP)return;clearInterval(SP.iv);cancelAnimationFrame(SP.raf);try{SP.lock?.release()}catch(e){}try{SP.ac?.close()}catch(e){}try{window.speechSynthesis?.cancel()}catch(e){}SP=null;$('sportDlg').close();render()}
+function spSummary(){SP.sum={min:Math.max(1,Math.round((spNow()-SP.start)/60000)),n:SP.x.main.length};spBeep(true);spSay('Geschafft! Stark gemacht.');spDraw()}
+function spFinish(r){if(!SP?.sum)return;const sp=S.sport,t=todayK(),d=D[t]||(D[t]={}),min=SP.sum.min;
+ sp.adj=Math.round(Math.min(1.3,Math.max(0.8,(sp.adj||1)+(r==='leicht'?.1:r==='schwer'?-.1:0)))*100)/100;sp.done=(sp.done||0)+1;
+ if(!d.gym){d.gym=true;if(!d.unit)d.unit='home'}d.min=(+d.min||0)+min;d.sport={done:true,min,rating:r,session:sp.done-1};
+ save('d'+t);save('settings');spClose()}
+// Strichfigur: Posen weich ineinander überblenden; bei reduzierter Bewegung Standbild
+function spPose(id,ph){const e=JPSport.EX.find(x=>x.id===id),ps=e.poses,n=ps.length,f=(ph%1)*n,i=Math.floor(f),u=(1-Math.cos((f-i)*Math.PI))/2,A=ps[i],B=ps[(i+1)%n];return A.map((v,k)=>v+(B[k]-v)*u)}
+function spFigSvg(p){const P=k=>[p[k*2],p[k*2+1]],L=(a,b)=>`<line x1="${P(a)[0]}" y1="${P(a)[1]}" x2="${P(b)[0]}" y2="${P(b)[1]}"/>`;
+ return `<svg class="fig" viewBox="0 0 100 100" aria-hidden="true"><line class="floor" x1="0" y1="93" x2="100" y2="93"/><g class="body">${L(1,2)+L(1,3)+L(3,4)+L(1,5)+L(5,6)+L(2,7)+L(7,8)+L(2,9)+L(9,10)}</g><circle cx="${P(0)[0]}" cy="${P(0)[1]}" r="5.5"/></svg>`}
+function spFig(){if(!SP)return;const s=spCur(),box=$('spFig');
+ if(s&&box&&!SP.sum){const still=matchMedia('(prefers-reduced-motion: reduce)').matches||SP.rest||SP.paused;box.innerHTML=spFigSvg(spPose(s.ex,still?0:(spNow()%2400)/2400))}
+ SP.raf=requestAnimationFrame(spFig)}
+function spDraw(tickOnly){const el=$('spPlayer');if(!SP||!el)return;
+ if(SP.sum){el.innerHTML=`<div class="pl-sum" id="spSum"><h2>${ic('trophy')}Geschafft!</h2><p class="big dot">${SP.sum.min}<span style="font:600 16px Manrope"> Min</span></p><p class="mut">${SP.sum.n} Übungen im Hauptteil. Wie war's?</p>
+  <div class="row"><button class="btn ghost" data-a="spRate" data-k="leicht">Zu leicht</button><button class="btn" data-a="spRate" data-k="passt">Passt</button><button class="btn ghost" data-a="spRate" data-k="schwer">Zu schwer</button></div></div>`;return}
+ const s=spCur(),e=JPSport.EX.find(x=>x.id===s.ex),l=Math.ceil(spLeft()),d=spDur(),nx=SP.steps[SP.i+1],ne=nx&&JPSport.EX.find(x=>x.id===nx.ex);
+ const big=SP.rest?`<div class="pl-ring">${ringSvg(d?l/d:0)}<b class="dot">${l}</b></div><div class="pl-lbl">Pause</div>`
+  :s.mode==='zeit'?`<div class="pl-ring">${ringSvg(d?l/d:0)}<b class="dot">${l}</b></div><div class="pl-lbl">Sekunden</div>`
+  :`<div class="pl-reps dot">${s.reps}×</div><button class="btn" data-a="spDone" style="width:100%">Fertig</button>`;
+ if(tickOnly&&el.querySelector('.pl-ring b')&&(SP.rest||s.mode==='zeit')){el.querySelector('.pl-ring').outerHTML=`<div class="pl-ring">${ringSvg(d?l/d:0)}<b class="dot">${l}</b></div>`;return}
+ el.innerHTML=`<div class="pl-top"><span class="pill">${esc(s.phase)} · ${SP.i+1} von ${SP.steps.length}</span><button class="chip" data-a="spMute" aria-pressed="${!S.sport.muted}">${S.sport.muted?'Ton an':'Ton aus'}</button></div>
+  <div id="spFig" class="pl-fig"></div>
+  <h2 class="pl-name">${SP.rest?'Als Nächstes: ':''}${esc(SP.rest&&ne?ne.name:e.name)}${(SP.rest?nx?.side:s.side)?`<small>${esc(SP.rest?nx.side:s.side)}</small>`:''}</h2>
+  ${big}
+  <ul class="pl-tips">${(SP.rest&&ne?ne:e).tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+  ${!SP.rest&&e.goal==='R'?'<p class="note">Schmerz? Übung abbrechen.</p>':''}
+  ${!SP.rest&&ne?`<p class="mut pl-next">Als Nächstes: ${esc(ne.name)}</p>`:''}
+  <div class="pl-ctl"><button class="ib" data-a="spBack" aria-label="Zurück">${ic('left')}</button><button class="btn" data-a="spPause">${SP.paused?'Weiter':'Pause'}</button><button class="ib" data-a="spSkip" aria-label="Überspringen">${ic('right')}</button></div>
+  <button class="chip pl-quit" data-a="spQuit">Training beenden (wird nicht gezählt)</button>`}
 
 /* ---------- Vergleich mit Partnerin/Partner (Werte: stat.js, Doc household/main/stat/<uid>_<datum>) ---------- */
 const statT={},statLast={};

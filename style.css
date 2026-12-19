@@ -209,3 +209,27 @@ label.btn{cursor:pointer}
 .cmpw .cmpc{align-items:center;text-align:center}
 .cmpw .glass{width:56px;height:70px}
 .cmph{display:block;font-size:13px}
+
+/* Sport-Player */
+dialog.player{width:min(560px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));border-radius:0}
+@media(min-width:600px){dialog.player{height:auto;max-height:94dvh;margin:auto;border-radius:24px}}
+#spPlayer{display:flex;flex-direction:column;gap:10px;min-height:100%}
+.pl-top{display:flex;justify-content:space-between;align-items:center}
+.pl-fig{display:grid;place-items:center;height:min(34dvh,240px)}
+.fig{width:100%;height:100%}
+.fig .body line{stroke:var(--acc);stroke-width:4;stroke-linecap:round}
+.fig circle{fill:var(--acc)}
+.fig .floor{stroke:var(--soft);stroke-width:1.5}
+.pl-name{margin:0;font-size:22px;text-align:center}
+.pl-name small{display:block;font-size:14px;color:var(--mut);font-weight:600;margin-top:2px}
+.pl-ring{position:relative;width:132px;height:132px;margin:0 auto;display:grid;place-items:center}
+.pl-ring svg{position:absolute;inset:0;width:100%;height:100%}
+.pl-ring b{font-size:44px}
+.pl-lbl{text-align:center;color:var(--mut);font-size:13px;margin-top:-4px}
+.pl-reps{font-size:64px;text-align:center;line-height:1}
+.pl-tips{margin:4px 0 0;padding-left:18px;color:var(--mut);font-size:14px;display:grid;gap:4px}
+.pl-next{text-align:center;margin:0}
+.pl-ctl{display:grid;grid-template-columns:48px 1fr 48px;gap:10px;align-items:center;margin-top:auto}
+.pl-quit{align-self:center}
+.pl-sum{display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;margin:auto 0}
+.pl-sum .row{width:100%}
