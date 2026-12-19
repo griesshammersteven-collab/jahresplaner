@@ -379,6 +379,7 @@ function rCfg(){
  };
  $('wbody').innerHTML=`<h2 style="margin:0 0 16px;display:flex;gap:10px;align-items:center">${ic(T.i)}${esc(wTitle(w))} einstellen</h2>
   <div class="cfg"><label class="f">Titel<input type="text" data-dt="1" value="${esc(w.title)}" placeholder="${esc(T.t)}"></label>${T.f.map(f).join('')}
+  ${REMINDABLE.includes(w.type)?`<label class="f">Erinnerung um (leer = keine)<input type="time" step="300" data-dr="1" value="${esc(w.remind||'')}"></label>${pushState()==='on'?'':'<p class="note">Erinnerungen musst du einmal pro Gerät erlauben: Zahnrad oben rechts.</p>'}`:''}
   ${T.sc===false?'':`<label class="tg"><input type="checkbox" data-ds="1"${w.score!==false?' checked':''}>Zählt zum Tages-Score</label>`}</div>
   <div class="row" style="margin-top:20px"><button class="btn" data-a="wsave">Speichern</button><button class="btn ghost" data-a="wclose">Abbrechen</button></div>
   ${w._new?'':`<button class="chip" style="margin-top:12px" data-a="${T.add?'wdel':'whideD'}">${T.add?'Widget löschen':'Ausblenden'}</button>`}`;
@@ -386,6 +387,7 @@ function rCfg(){
 function draftInput(t){
  if(t.dataset.dt)draft.title=t.value.trim()?t.value:'';
  else if(t.dataset.ds)draft.score=t.checked;
+ else if(t.dataset.dr){if(t.value)draft.remind=t.value;else delete draft.remind}
  else if(t.dataset.df){const k=t.dataset.df;
   if(t.dataset.li!=null)draft.cfg[k][+t.dataset.li].t=t.value;
   else draft.cfg[k]=t.dataset.num?num(t.value):t.type==='date'?(t.value||null):t.value}
@@ -495,7 +497,7 @@ $('chForm').addEventListener('submit',e=>{e.preventDefault();const t=$('chTitle'
 $('cpForm').addEventListener('submit',e=>{e.preventDefault();const t=$('cpTitle').value.trim(),n=Math.min(100,Math.max(3,+$('cpDays').value||21));if(!t)return;startCouple(t,n,n>=30?3:n>=14?2:1);$('cpTitle').value='';document.activeElement.blur()});
 function openLook(){
  $('designs').innerHTML=Object.entries(DESIGNS).map(([k,d])=>`<button class="${S.design===k?'on':''}" style="--d:${d.bg};--a:${d.acc};--b:${d.g2};--t:${d.light?'#1d1b17':'#f3f0ea'}" data-a="design" data-k="${k}"><i></i>${esc(d.n)}</button>`).join('');
- setVal('nameIn',S.name||'');$('blurIn').value=S.blur??18;rHousehold();
+ setVal('nameIn',S.name||'');$('blurIn').value=S.blur??18;rHousehold();rPush();
  if(!$('look').open)$('look').showModal();
 }
 function route(){const h=location.hash.slice(1);view=['heute','budget','challenges','jahr'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
@@ -668,8 +670,42 @@ function connect(id,hh){
  },()=>setSync('Paar-Sync gestört'));
  subTx();
 }
+/* ---------- Push-Erinnerungen (Server: supabase/functions/jp-remind) ---------- */
+const REMINDABLE=['water','sleep','move','focus','habit','supps','check','counter','paar'];
+function pushState(){
+ const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return ios&&!standalone?'ios-browser':'unsupported';
+ if(Notification.permission==='denied')return 'denied';
+ return Notification.permission==='granted'&&localStorage.getItem('jp-push-ep')?'on':'off';
+}
+const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pushOn(){
+ if(await Notification.requestPermission()!=='granted')return;
+ const reg=await navigator.serviceWorker.ready;
+ const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(CFG.vapid)});
+ const j=sub.toJSON();
+ const{error}=await sb.from('jp_push_subs').upsert({endpoint:j.endpoint,user_id:me,p256dh:j.keys.p256dh,auth:j.keys.auth,ua:navigator.userAgent.slice(0,120)});
+ if(error)throw error;
+ localStorage.setItem('jp-push-ep',j.endpoint);
+}
+async function pushOff(){
+ const ep=localStorage.getItem('jp-push-ep');localStorage.removeItem('jp-push-ep');
+ if(ep&&sb)await sb.from('jp_push_subs').delete().eq('endpoint',ep);
+ try{const s=await(await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();await s?.unsubscribe()}catch(e){}
+}
+function rPush(){
+ const el=$('pushBox');if(!el)return;const st=pushState();
+ const T={unsupported:'Dieses Gerät kann keine Erinnerungen empfangen.','ios-browser':'Auf dem iPhone gehen Erinnerungen nur, wenn du den Planer über Teilen → Zum Home-Bildschirm installierst.',denied:'Benachrichtigungen sind blockiert. Erlaube sie in den Einstellungen deines Geräts.'};
+ el.innerHTML='<div class="f" style="margin-top:16px">Erinnerungen</div>'+(T[st]?`<p class="note">${T[st]}</p>`
+  :st==='on'?'<div class="row" style="margin-top:4px"><span class="mut" style="flex:1">Aktiv auf diesem Gerät</span><button class="chip" type="button" id="pushOff" style="flex:none">Ausschalten</button></div>'
+  :'<button class="btn ghost" type="button" id="pushOn" style="width:100%;margin-top:4px">Auf diesem Gerät erlauben</button><p class="note">Die Uhrzeit stellst du im Zahnrad jedes Widgets ein.</p>');
+ if($('pushOn'))$('pushOn').onclick=async()=>{try{await pushOn()}catch(e){setSync('Erinnerungen nicht gespeichert')}rPush()};
+ if($('pushOff'))$('pushOff').onclick=async()=>{await pushOff().catch(()=>{});rPush()};
+}
 async function logout(){
  if(Object.keys(pend).length&&!confirm('Es gibt noch nicht synchronisierte Änderungen. Trotzdem abmelden?'))return;
+ await pushOff().catch(()=>{});
  db?.close?.();db=null;
  try{await sb?.auth.signOut()}catch(e){}
  for(const k of Object.keys(localStorage))if(k.startsWith('jp1:'))localStorage.removeItem(k);

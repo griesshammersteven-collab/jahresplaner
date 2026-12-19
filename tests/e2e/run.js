@@ -7,7 +7,7 @@ const MOCK = fs.readFileSync(path.join(__dirname, 'mock-supabase.js'), 'utf8');
 const BASE = process.env.BASE || 'http://127.0.0.1:8787/';
 
 // ---------- Node-seitiger Fake-Server mit RLS-Logik ----------
-const DB = { users: {}, sess: {}, hh: {}, mem: {}, ud: {}, hd: {} };
+const DB = { users: {}, sess: {}, hh: {}, mem: {}, ud: {}, hd: {}, ps: {} };
 let n = 0; const id = () => 'u' + (++n).toString().padStart(4, '0') + '-0000-0000-0000-000000000000';
 const pages = [];
 const memberOf = (uid) => DB.mem[uid] || null;
@@ -76,6 +76,11 @@ async function handle(src, op, a) {
       if (a.op === 'select') return { data: Object.values(DB.hd).filter((r) => pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
       if (a.op === 'upsert') { const r = { ...a.row, updated_by: uid }; DB.hd[[r.household_id, r.coll, r.id].join('/')] = r; rt(src.page, { table: t, new: r }); return { error: null }; }
       if (a.op === 'delete') { for (const k in DB.hd) if (pass(DB.hd[k], a.filters)) { const old = DB.hd[k]; delete DB.hd[k]; rt(src.page, { table: t, old }); } return { error: null }; }
+    }
+    if (t === 'jp_push_subs') {
+      if (a.op === 'upsert') { if (a.row.user_id && a.row.user_id !== uid) return { error: { code: '42501' } }; DB.ps[a.row.endpoint] = { ...a.row, user_id: uid }; return { error: null }; }
+      if (a.op === 'delete') { for (const k in DB.ps) if (DB.ps[k].user_id === uid && pass(DB.ps[k], a.filters)) delete DB.ps[k]; return { error: null }; }
+      if (a.op === 'select') return { data: Object.values(DB.ps).filter((r) => r.user_id === uid && pass(r, a.filters)), error: null };
     }
   }
   return { data: null, error: { message: 'unsupported ' + op } };
@@ -166,15 +171,40 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   ok(DB.ud[DB.sess.steven + '/settings'].data.name === 'Steven' && DB.ud[DB.sess.frau + '/settings'].data.name === 'Lisa', 'Namen privat getrennt gespeichert');
   ok(stats.denied === 0, 'Keine einzige Anfrage lief gegen RLS (denied=' + stats.denied + ', queries=' + stats.queries + ')');
 
+  // --- Erinnerungen: Uhrzeit pro Widget, Freischalten pro Gerät ---
+  await A.page.click('[data-a=wcfg][data-k=water]'); await wait(200);
+  ok(await A.page.isVisible('#wdlg [data-dr]'), 'Wasser-Widget hat ein Feld "Erinnerung um"');
+  await A.page.fill('#wdlg [data-dr]', '20:00'); await A.page.click('#wdlg [data-a=wsave]'); await wait(800);
+  const wa = (DB.ud[DB.sess.steven + '/settings'].data.widgets || []).find((w) => w.id === 'water');
+  ok(wa && wa.remind === '20:00', 'Erinnerung 20:00 am Wasser-Widget gespeichert (' + (wa && wa.remind) + ')');
+  await A.page.click('[data-a=wcfg][data-k=water]'); await wait(200);
+  await A.page.fill('#wdlg [data-dr]', ''); await A.page.click('#wdlg [data-a=wsave]'); await wait(800);
+  const wb = DB.ud[DB.sess.steven + '/settings'].data.widgets.find((w) => w.id === 'water');
+  ok(!('remind' in wb), 'Leeres Feld entfernt die Erinnerung');
+  await A.page.click('[data-a=wcfg][data-k=note]'); await wait(200);
+  ok((await A.page.$('#wdlg [data-dr]')) === null, 'Notiz-Widget hat keine Erinnerung');
+  await A.page.click('#wdlg [data-a=wclose]');
+  // Headless-Chromium kennt nur 'denied'; echter Startzustand auf dem Handy ist 'default'
+  await A.page.evaluate(() => Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true }));
+  await A.page.click('[data-a=look]'); await wait(200);
+  ok((await A.page.textContent('#pushBox')).includes('Auf diesem Gerät erlauben'), 'Look-Dialog zeigt "Auf diesem Gerät erlauben"');
+  await A.page.click('[data-a=lookClose]');
+  await B.page.click('[data-a=look]'); await wait(200);
+  ok((await B.page.textContent('#pushBox')).includes('blockiert'), 'Blockierte Benachrichtigungen: Hinweis statt Button');
+  await B.page.click('[data-a=lookClose]');
+
   // --- Reload: bleibt angemeldet, Daten da ---
   await A.page.reload(); await wait(800);
   ok(await A.page.isHidden('#gate'), 'Nach Reload weiter angemeldet');
   ok((await A.page.textContent('#hi')).includes('Steven'), 'Name nach Reload: ' + (await A.page.textContent('#hi')));
 
   // --- Logout ---
+  DB.ps['https://push.example/steven'] = { endpoint: 'https://push.example/steven', user_id: DB.sess.steven, p256dh: 'k', auth: 's' };
+  await A.page.evaluate(() => localStorage.setItem('jp-push-ep', 'https://push.example/steven'));
   await A.page.click('[data-a=look]'); await A.page.click('#hhLogout'); await A.page.waitForSelector('#gLogin:not([hidden])');
   const keys = await A.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('jp1')));
   ok(keys.length === 0, 'Logout löscht den lokalen Cache (' + keys + ')');
+  ok(!DB.ps['https://push.example/steven'], 'Logout meldet dieses Gerät von Erinnerungen ab');
   await A.page.fill('#gMail', 'steven@example.com'); await A.page.fill('#gPass', 'falsch');
   await A.page.click('#gLogin [data-m=login]'); await wait(200);
   ok((await A.page.textContent('#gMsg')).includes('stimmt nicht'), 'Falsches Passwort: ' + (await A.page.textContent('#gMsg')));
