@@ -1,6 +1,6 @@
 /* Jahresplaner Service Worker: App-Shell offline, Supabase-Anfragen laufen nie über den Cache. */
-const VERSION = 'jp-v6';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'stat.js', 'config.js', 'vendor/supabase.js',
+const VERSION = 'jp-v7';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'stat.js', 'sport.js', 'config.js', 'vendor/supabase.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'fonts/manrope-latin-wght-normal.woff2', 'fonts/manrope-latin-ext-wght-normal.woff2'];
 

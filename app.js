@@ -273,7 +273,7 @@ function render(){
  const sc=score(cur)??0;$('ringVal').textContent=sc;$('ringArc').style.strokeDashoffset=169.6*(1-sc/100);
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+view));
- ({heute:rToday,budget:rBudget,challenges:rChal,jahr:rYear,coach:rCoach})[view]();
+ ({heute:rToday,budget:rBudget,challenges:rChal,jahr:rYear,coach:rCoach,sport:rSport})[view]();
 }
 function rToday(){
  const on=S.widgets.filter(w=>w.on),hid=S.widgets.filter(w=>!w.on);
@@ -425,7 +425,13 @@ document.addEventListener('click',e=>{
   case 'ck':(d.checks||(d.checks={}))[k]=!d.checks[k];sv();break;
   case 'fc':{const f=d.focus||(d.focus=[]);f[k]={...(f[k]||{}),done:!f[k]?.done};sv();break}
   case 'unit':d.unit=d.unit===k?null:k;sv();break;
-  case 'gymUndo':d.gym=false;sv();break;
+  case 'gymUndo':d.gym=false;delete d.sport;sv();break;
+  case 'spG':case 'spL':case 'spD':case 'spM':case 'spB':spPick(a,k);break;
+  case 'spSave':spSave();break;
+  case 'spAckOk':S.sport.ack={date:todayK(),back:spBackKey(S.sport.back)};save('settings');render();break;
+  case 'spEdit':spDraft=structuredClone(S.sport);render();break;
+  case 'spCancel':spDraft=null;render();break;
+  case 'spStart':spPlay();break;
   case 'hd':{const x=day(k);x.habit=!x.habit;save('d'+k);render();break}
   case 'stStart':case 'stReset':{const w=S.widgets.find(x=>x.id===k);if(w){w.cfg.start=todayK();sv('settings')}break}
   case 'supp':(d.supps||(d.supps={}))[k]=!d.supps[k];sv();break;
@@ -506,7 +512,7 @@ function openLook(){
 }
 function route(){const h=location.hash.slice(1);
  if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
- view=['heute','budget','challenges','jahr'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
+ view=['heute','budget','challenges','jahr','sport'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
 function jumpTo(id){const el=[...document.querySelectorAll('.card[data-w]')].find(e=>e.dataset.w===id);if(!el)return window.scrollTo(0,0);
  el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
 addEventListener('hashchange',route);
@@ -678,6 +684,62 @@ function connect(id,hh){
  },()=>setSync('Paar-Sync gestört'));
  subTx();
 }
+/* ---------- Sport-Reiter (Daten und Plan: sport.js) ---------- */
+let spDraft=null;
+const SP_G=[['ruecken','Rücken stärken'],['fett','Fett verlieren'],['kraft','Kraft aufbauen']],SP_L=[['einsteiger','Einsteiger'],['etwas','Etwas Erfahrung'],['regelmaessig','Regelmäßig aktiv']];
+const SP_B=[['keine','Keine'],['bandscheibe','Bandscheibe'],['lws','Unterer Rücken (chronisch)'],['hws','Nacken / oberer Rücken']],SP_T={R:'Rücken',F:'Fett verbrennen',K:'Kraft'};
+const spBackKey=b=>[...(b||[])].sort().join(',');
+const spAckOk=sp=>!!sp?.ack&&sp.ack.back===spBackKey(sp.back);
+const exName=id=>JPSport.EX.find(e=>e.id===id)?.name||id;
+function spPick(a,k){const d=spDraft;if(!d)return;
+ if(a==='spG')d.goals=d.goals.includes(k)?d.goals.filter(x=>x!==k):[...d.goals,k];
+ else if(a==='spL')d.level=k;else if(a==='spD')d.days=+k;else if(a==='spM')d.minutes=+k;
+ else if(a==='spB')d.back=k==='keine'?['keine']:(d.back.includes(k)?d.back.filter(x=>x!==k):[...d.back.filter(x=>x!=='keine'),k]);
+ if(!d.back.length)d.back=['keine'];render()}
+function spSave(){const d=spDraft;if(!d||!d.goals.length)return;const prev=S.sport||{};
+ S.sport={...prev,goals:d.goals,level:d.level,days:d.days,minutes:d.minutes,back:d.back,done:prev.done||0,adj:prev.adj||1};
+ const mv=S.widgets.find(w=>w.type==='move');if(mv){mv.cfg.perWeek=d.days;if(!mv.cfg.units.some(u=>u.k==='home'))mv.cfg.units.push({k:'home',t:'Hometrainer'})}
+ spDraft=null;save('settings');render()}
+function spSetupHtml(d){
+ const chips=(a,list,on)=>'<div class="cats">'+list.map(([k,t])=>`<button class="chip${on(k)?' on':''}" data-a="${a}" data-k="${k}" aria-pressed="${on(k)}">${esc(t)}</button>`).join('')+'</div>';
+ return `<div class="card wide" id="spSetup"><h2>${ic('dumbbell')}Dein Trainingsplan</h2>
+  <p class="mut" style="margin-top:0">Fünf kurze Fragen, dann bekommst du einen Plan für zuhause, ohne Geräte. Alles bleibt privat.</p>
+  <div class="cat">Was willst du erreichen? (mehrere möglich)</div>${chips('spG',SP_G,k=>d.goals.includes(k))}
+  ${d.goals.includes('fett')?'<p class="note">Ehrlich gesagt: Bauchfett lässt sich nicht gezielt wegtrainieren. Fett sinkt insgesamt durch Training und Ernährung. Bauchübungen machen die Mitte stark.</p>':''}
+  <div class="cat">Wie fit bist du gerade?</div>${chips('spL',SP_L,k=>d.level===k)}
+  <div class="cat">Wie oft pro Woche?</div>${chips('spD',[2,3,4,5].map(x=>[x,x+'×']),k=>d.days===+k)}
+  <div class="cat">Wie lange pro Einheit?</div>${chips('spM',[20,30,45].map(x=>[x,x+' Min']),k=>d.minutes===+k)}
+  <div class="cat">Hast du Rücken-Beschwerden? (mehrere möglich)</div>${chips('spB',SP_B,k=>d.back.includes(k))}
+  <div class="row" style="margin-top:18px"><button class="btn" id="spSave" data-a="spSave"${d.goals.length?'':' disabled'}>Plan erstellen</button>${S.sport?'<button class="btn ghost" data-a="spCancel">Abbrechen</button>':''}</div>
+  ${d.goals.length?'':'<p class="note">Wähl mindestens ein Ziel.</p>'}</div>`}
+function spAckHtml(sp){const anyBack=sp.back.some(b=>b!=='keine');
+ return `<div class="card wide" id="spAck"><h2>${ic('heart')}Kurz zur Sicherheit</h2>
+  <p>Die App ersetzt keine ärztliche Beratung.${anyBack?' <b>Du hast Rücken-Beschwerden angegeben: Stimm den Plan bitte vorher mit deiner Ärztin, deinem Arzt oder der Physiotherapie ab.</b> Übungen, die bei deinen Angaben oft ungünstig sind, lässt der Plan weg.':''}</p>
+  <p><b>Bei Schmerz die Übung sofort abbrechen.</b></p>
+  <p class="mut">Sofort ärztliche Hilfe holen bei: Taubheit im Gesäß- oder Genitalbereich, Problemen mit Blase oder Darm, zunehmender Schwäche im Bein, Fieber mit Rückenschmerz oder Schmerz nach einem Sturz.</p>
+  <button class="btn" data-a="spAckOk" style="width:100%;margin-top:8px">Verstanden, los geht's</button></div>`}
+function rSport(){
+ const el=$('spBody');if(!el)return;const sp=S.sport;
+ if(!sp&&!spDraft)spDraft={goals:[],level:'etwas',days:3,minutes:30,back:['keine']};
+ if(spDraft){el.innerHTML=spSetupHtml(spDraft);return}
+ if(!spAckOk(sp)){el.innerHTML=spAckHtml(sp);return}
+ const t=todayK(),m0=addDays(t,-dow(t)),mv=S.widgets.find(w=>w.type==='move'),goal=mv?.cfg.perWeek||sp.days;
+ const wk=[...Array(7)].filter((_,i)=>D[addDays(m0,i)]?.gym).length,x=JPSport.session(sp,sp.done||0,sp.adj),names=[...new Set(x.main.map(s=>s.ex))].map(exName);
+ const ps=mv?.share?partnerStat('move',t):null;
+ const hist=Object.entries(D).filter(([,v])=>v?.sport?.done).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,10);
+ el.innerHTML=`<div class="card" id="spWeek"><h2>${ic('flame')}Diese Woche</h2>
+   <div class="big dot">${wk}<span style="font:600 16px Manrope"> von ${goal}</span></div><div class="prog"><i style="width:${Math.min(100,Math.round(wk/goal*100))}%"></i></div>
+   ${ps?`<p class="mut" style="margin:10px 0 0">${esc(ps.name)}: ${esc(ps.t)}</p>`:''}</div>
+  <div class="card" id="spNext"><h2>${ic('dumbbell')}Nächste Einheit<span class="pill">Woche ${x.week} von 8</span></h2>
+   <div style="font-weight:700;font-size:18px">${esc(SP_T[x.type])} · ca. ${Math.round(x.sec/60)} Min</div>
+   <p class="mut">Aufwärmen, dann: ${names.map(esc).join(', ')}. Zum Schluss Dehnen.</p>
+   ${x.small?'<p class="note">Wegen deiner Rücken-Angaben ist die Auswahl kleiner.</p>':''}
+   <button class="btn" data-a="spStart" style="width:100%">Training starten</button></div>
+  <div class="card wide"><h2>${ic('chart')}Verlauf</h2>${hist.length?hist.map(([k,v])=>`<div class="brow"><div class="row"><b>${esc(fmtDate(k))}</b><span class="mut">${v.sport.min||0} Min${v.sport.rating?' · '+({leicht:'zu leicht',passt:'passt',schwer:'zu schwer'})[v.sport.rating]:''}</span></div></div>`).join(''):'<div class="empty">Noch keine Einheit. Deine erste wartet oben.</div>'}
+   <button class="chip" data-a="spEdit" style="margin-top:12px">Plan ändern</button></div>`;
+ 
+}
+
 /* ---------- Vergleich mit Partnerin/Partner (Werte: stat.js, Doc household/main/stat/<uid>_<datum>) ---------- */
 const statT={},statLast={};
 function queueStat(k){clearTimeout(statT[k]);statT[k]=setTimeout(()=>writeStat(k),800)}

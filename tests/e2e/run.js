@@ -197,6 +197,25 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   ok(!statDocs().some((r) => r.data.uid === lisaUid && r.data.w && r.data.w.water), 'Lisa ausgeschaltet: Wasser aus allen ihren Stat-Docs entfernt');
   ok((await cmp(A, 'water')).includes('Lisa teilt das noch nicht'), 'Steven sieht danach "Lisa teilt das noch nicht"');
 
+  // --- Sport-Reiter: Setup und Sicherheitshinweis ---
+  await A.page.evaluate(() => { location.hash = 'sport'; }); await wait(400);
+  ok(await A.page.isVisible('#v-sport.on #spSetup'), 'Sport: Setup erscheint beim ersten Öffnen');
+  for (const sel of ['[data-a=spG][data-k=ruecken]', '[data-a=spG][data-k=kraft]', '[data-a=spL][data-k=etwas]', '[data-a=spD][data-k="3"]', '[data-a=spM][data-k="30"]', '[data-a=spB][data-k=bandscheibe]']) { await A.page.click('#spSetup ' + sel); await wait(80); }
+  await A.page.click('#spSave'); await wait(500);
+  ok(await A.page.isVisible('#spAck') && !(await A.page.$('[data-a=spStart]')), 'Sicherheitshinweis vor dem Training, Start noch nicht möglich');
+  await A.page.click('[data-a=spAckOk]'); await wait(500);
+  const nxt = (await A.page.textContent('#spNext')).replace(/\s+/g, ' ');
+  ok(/Woche 1 von 8/.test(nxt) && !!(await A.page.$('[data-a=spStart]')), 'Nächste Einheit: Woche 1 von 8, Start möglich (' + nxt.slice(0, 60) + ')');
+  ok(!/Crunch|Sit-up|Superman|Burpee/.test(nxt), 'Bandscheibe: keine Crunches, Sit-ups, Superman, Burpees im Plan');
+  await wait(700);
+  const SS = DB.ud[DB.sess.steven + '/settings'].data, mv = SS.widgets.find((w) => w.type === 'move');
+  ok(SS.sport && SS.sport.goals.join() === 'ruecken,kraft' && SS.sport.ack && mv.cfg.perWeek === 3 && mv.cfg.units.some((u) => u.k === 'home'), 'Setup gespeichert, Training-Widget: 3 pro Woche, Einheit Hometrainer');
+  ok((await A.page.textContent('#spWeek')).includes('von 3'), 'Wochenkarte zeigt Ziel 3 pro Woche');
+  await A.page.click('[data-a=spEdit]'); await wait(300);
+  await A.page.click('#spSetup [data-a=spB][data-k=hws]'); await A.page.click('#spSave'); await wait(500);
+  ok(await A.page.isVisible('#spAck'), 'Rücken-Angaben geändert: Hinweis muss neu bestätigt werden');
+  await A.page.click('[data-a=spAckOk]'); await wait(300);
+
   // --- Privatsphäre: Tagesdaten getrennt ---
   await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
   const udA = Object.values(DB.ud).filter((r) => r.user_id === DB.sess.steven).map((r) => r.id);
