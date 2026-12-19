@@ -35,4 +35,57 @@ t('daten: riskante übungen getaggt', () => {
   assert.ok(by('pike').tags.includes('neck-load'));
 });
 
+// ---------- Task 2: Plan-Generator ----------
+const subsets = (a) => a.reduce((acc, x) => acc.concat(acc.map((s) => [...s, x])), [[]]);
+const BACKS = subsets(['bandscheibe', 'lws', 'hws']).map((b) => (b.length ? b : ['keine']));
+const LEVELS = ['einsteiger', 'etwas', 'regelmaessig'];
+const GOALSETS = subsets(['ruecken', 'fett', 'kraft']).filter((g) => g.length);
+const byId = Object.fromEntries(S.EX.map((e) => [e.id, e]));
+const steps = (x) => [...x.warm, ...x.main, ...x.cool];
+t('plan: nie ausgeschlossene übungen (erschöpfend)', () => {
+  let c = 0;
+  for (const back of BACKS) for (const level of LEVELS) for (const goals of GOALSETS) for (const days of [2, 3, 5]) for (let done = 0; done < 8 * days; done++) {
+    const setup = { goals, level, days, minutes: 30, back }, x = S.session(setup, done, 1), bad = S.banned(setup, x.week);
+    for (const st of steps(x)) {
+      const e = byId[st.ex]; c++;
+      assert.ok(!e.tags.some((t) => bad.has(t)), JSON.stringify(back) + ' ' + level + ' w' + x.week + ' ' + e.id);
+      if (back.includes('bandscheibe')) assert.ok(!e.tags.includes('jump') && !e.tags.includes('flexion-load') && !e.tags.includes('prone-extension'), 'bandscheibe ' + e.id);
+      if (level === 'einsteiger') assert.ok(e.lvl < 3, 'einsteiger lvl3 ' + e.id);
+    }
+  }
+  assert.ok(c > 10000, 'geprüfte Schritte ' + c);
+});
+t('plan: dauer ±15 %', () => {
+  for (const minutes of [20, 30, 45]) for (const level of LEVELS) for (const goals of GOALSETS) for (let done = 0; done < 24; done++) {
+    const x = S.session({ goals, level, days: 3, minutes, back: ['keine'] }, done, 1);
+    assert.ok(Math.abs(x.sec - minutes * 60) <= minutes * 60 * 0.15, minutes + ' min ' + level + ' ' + goals + ' #' + done + ': ' + x.sec + ' s');
+  }
+});
+t('plan: woche 4 leichter als woche 3', () => {
+  const setup = { goals: ['kraft'], level: 'etwas', days: 3, minutes: 30, back: ['keine'] };
+  const reps = (x) => x.main.filter((s) => s.mode === 'wdh').reduce((a, s) => a + s.reps, 0) / Math.max(1, x.main.filter((s) => s.mode === 'wdh').length);
+  assert.strictEqual(S.session(setup, 6, 1).week, 3); assert.strictEqual(S.session(setup, 9, 1).week, 4);
+  assert.ok(reps(S.session(setup, 9, 1)) < reps(S.session(setup, 6, 1)));
+});
+t('plan: adj verändert volumen in grenzen', () => {
+  const setup = { goals: ['kraft'], level: 'etwas', days: 3, minutes: 30, back: ['keine'] };
+  const r = (a) => S.session(setup, 0, a).main.find((s) => s.mode === 'wdh').reps;
+  assert.ok(r(1.3) > r(1) && r(0.8) < r(1)); assert.strictEqual(r(5), r(1.3)); assert.strictEqual(r(0), r(1));
+});
+t('plan: kleiner pool → small, trotzdem einheit', () => {
+  const x = S.session({ goals: ['fett'], level: 'einsteiger', days: 3, minutes: 30, back: ['bandscheibe', 'lws', 'hws'] }, 0, 1);
+  assert.ok(x.main.length > 0);
+  const y = S.session({ goals: ['ruecken'], level: 'einsteiger', days: 3, minutes: 30, back: ['bandscheibe'] }, 0, 1);
+  assert.ok(y.main.length > 0); assert.strictEqual(typeof y.small, 'boolean');
+});
+t('plan: deterministisch und typ rotiert', () => {
+  const setup = { goals: ['ruecken', 'fett', 'kraft'], level: 'etwas', days: 3, minutes: 30, back: ['keine'] };
+  assert.deepStrictEqual(S.session(setup, 4, 1), S.session(setup, 4, 1));
+  assert.deepStrictEqual([0, 1, 2, 3].map((d) => S.session(setup, d, 1).type), ['R', 'F', 'K', 'R']);
+});
+t('plan: woche aus erledigten einheiten, zyklus 8', () => {
+  const s = { days: 3 };
+  assert.strictEqual(S.weekOf(s, 0), 1); assert.strictEqual(S.weekOf(s, 3), 2); assert.strictEqual(S.weekOf(s, 23), 8); assert.strictEqual(S.weekOf(s, 24), 1);
+});
+
 console.log(n + ' Tests ok');
