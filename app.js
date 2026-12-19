@@ -583,6 +583,8 @@ $('gLogin').addEventListener('submit',async e=>{
   if(signup){
    const{data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:back()}});
    if(error)throw error;
+   // Supabase schickt bei schon registrierter E-Mail keinen Fehler, sondern einen Fake-User ohne identities (und keine Mail)
+   if(!data.session&&data.user?.identities?.length===0){gmsg('Diese E-Mail hat schon ein Konto (z.B. von wochenkorb). Melde dich mit dem Passwort an oder tippe auf "Passwort vergessen?".',1);return}
    if(!data.session){gmsg('Fast geschafft: Wir haben dir eine Mail geschickt. Link antippen, dann hier anmelden.');return}
    await enter(data.user);
   }else{
