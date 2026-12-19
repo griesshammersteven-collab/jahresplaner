@@ -168,8 +168,13 @@ function wScore(w,d,k){
   default:return[];
  }
 }
+function modeData(d){ // hat der Tag Einträge im aktiven Modus? (Firma: Zähler der Firmen-Widgets und Provisionen)
+ const fw=new Set(S.widgets.filter(w=>w.m==='f').map(w=>w.id)),c=Object.keys(d.c||{});
+ if(mode()==='f')return c.some(k=>fw.has(k))||!!d.deals?.length;
+ return Object.keys(d).some(x=>x!=='coach'&&x!=='deals'&&(x!=='c'||c.some(k=>!fw.has(k))));
+}
 function score(k){
- const d=D[k];if(!d||!Object.keys(d).some(x=>x!=='coach'))return null;
+ const d=D[k];if(!d||!modeData(d))return null;
  let p=0,t=0;
  for(const w of modeW())if(w.on&&w.score!==false)for(const[v,wt]of wScore(w,d,k)){t+=wt;p+=wt*v}
  return t?Math.round(p/t*100):null;
@@ -464,11 +469,11 @@ document.addEventListener('click',e=>{
   case 'stStart':case 'stReset':{const w=S.widgets.find(x=>x.id===k);if(w){w.cfg.start=todayK();sv('settings')}break}
   case 'supp':(d.supps||(d.supps={}))[k]=!d.supps[k];sv();break;
   case 'cnt':{const w=S.widgets.find(x=>x.id===k);if(w){const c=d.c||(d.c={});c[k]=Math.max(0,(c[k]||0)+(+t.dataset.d)*(w.cfg.step||1));sv()}break}
-  case 'dPlus':dealOpen=k;dealAmt='';dealSp=null;render();setTimeout(()=>$('dealAmt')?.focus(),60);break;
-  case 'dSp':dealSp=k;render();break;
+  case 'dPlus':document.activeElement?.blur?.();dealOpen=k;dealAmt='';dealSp=null;render();setTimeout(()=>$('dealAmt')?.focus(),60);break;
+  case 'dSp':document.activeElement?.blur?.();dealSp=k;render();break;
   case 'dCancel':dealOpen=null;render();break;
-  case 'dSave':case 'dSkip':{const a2=Math.round(num(dealAmt)*100)/100;D[cur]=JPFirm.addDeal(d,dealOpen,a==='dSave'&&a2>0?{a:a2,s:dealSp||S.firm.sparten[0].k,ts:Date.now()}:null);dealOpen=null;dealAmt='';sv();break}
-  case 'dMinus':{const c0=d.c?.[k]||0,n0=d.deals?.length||0;if(c0-1<n0&&armDel!=='dm:'+k){armDel='dm:'+k;render();setTimeout(()=>{if(armDel==='dm:'+k){armDel=null;render()}},4000);break}armDel=null;D[cur]=JPFirm.dealsAfterMinus(d,k);sv();break}
+  case 'dSave':case 'dSkip':{if(!dealOpen)break;document.activeElement?.blur?.();const a2=Math.round(num(dealAmt)*100)/100;D[cur]=JPFirm.addDeal(d,dealOpen,a==='dSave'&&a2>0?{a:a2,s:dealSp||S.firm.sparten[0].k,ts:Date.now()}:null);dealOpen=null;dealAmt='';sv();break}
+  case 'dMinus':{const c0=d.c?.[k]||0,n0=d.deals?.length||0;if(n0>0&&c0<=n0&&armDel!=='dm:'+k){armDel='dm:'+k;render();setTimeout(()=>{if(armDel==='dm:'+k){armDel=null;render()}},4000);break}armDel=null;D[cur]=JPFirm.dealsAfterMinus(d,k);sv();break}
   case 'pdRm':{const[dk,ts]=k.split('|'),id='pd:'+k;if(armDel!==id){armDel=id;render();setTimeout(()=>{if(armDel===id){armDel=null;render()}},4000);break}armDel=null;const w=S.widgets.find(x=>x.type==='deals'&&x.m==='f');if(w){D[dk]=JPFirm.removeDeal(D[dk]||{},w.id,+ts);save('d'+dk)}render();break}
   case 'spAdd':S.firm.sparten.push({k:uid(),t:''});sv('settings');setTimeout(()=>{const l=document.querySelectorAll('[data-fs]');l[l.length-1]?.focus()},60);break;
   case 'spRm':if(S.firm.sparten.length>1){S.firm.sparten.splice(+k,1);sv('settings')}break;
@@ -555,7 +560,7 @@ function openLook(){
  if(!$('look').open)$('look').showModal();
 }
 function route(){const h=location.hash.slice(1);
- if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
+ if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));if(S.firm?.on)localStorage.setItem('jp-mode',S.widgets.find(w=>w.id===id)?.m==='f'?'f':'p');history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
  view=['heute','budget','prov','challenges','jahr','sport'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
 function jumpTo(id){const el=[...document.querySelectorAll('.card[data-w]')].find(e=>e.dataset.w===id);if(!el)return window.scrollTo(0,0);
  el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
@@ -699,8 +704,10 @@ async function enter(user){
  render();
  loadTeam();
 }
+addEventListener('online',()=>{if(me&&sb)loadTeam()}); // Firma nachladen, wenn die App offline gestartet ist
 async function loadTeam(){
- const{data,error}=await sb.rpc('jp_my_team');if(error)return; // offline: Cache behalten
+ const{data,error}=await sb.rpc('jp_my_team');
+ if(error){if(TMI&&!tdb)connectTeam(me,TMI.id);return} // offline: mit gecachter Firma weiter, Store holt nach
  TMI=data?.[0]||null;cache();if((tdb?.t||null)!==(TMI?.id||null))connectTeam(me,TMI?.id);render();if($('look').open)rFirm();
 }
 function connect(id,hh){
@@ -867,7 +874,7 @@ function writeStat(k){
  if(!db||!me)return;if(!ready)return queueStat(k); // erst nach dem ersten Sync der Tagesdaten, sonst überschreibt ein alter Cache neuere Werte
  const doc={uid:me,name:S.name||'',date:k,w:JPStat.statOf(S.widgets,D,k)},id=me+'_'+k,js=JSON.stringify(doc);
  const prev=H.st?.[id];if(js===statLast[id]||(prev&&JSON.stringify(prev)===js)){statLast[id]=js;return} // unverändert: nicht schreiben
- statLast[id]=js;(H.st||(H.st={}))[id]=doc;db.doc('household/main/stat/'+id).set(doc).catch(()=>{delete statLast[id]});
+ statLast[id]=js;(H.st||(H.st={}))[id]=doc;db.doc('household/main/stat/'+id).set(doc).catch(()=>{delete statLast[id];delete H.st[id]});
 }
 function statHook(id){
  if(id==='settings'){queueFirmStat(todayK());return queueStat(todayK())}
@@ -896,7 +903,7 @@ function writeFirmStat(k){
  if(!tdb||!me||!S.firm?.on)return;if(!ready)return queueFirmStat(k);
  const doc={uid:me,name:S.name||'',date:k,w:JPStat.firmStatOf(S.widgets,D,k)},id=me+'_'+k,js=JSON.stringify(doc);
  const prev=H.fst?.[id];if(js===fstLast[id]||(prev&&JSON.stringify(prev)===js)){fstLast[id]=js;return}
- fstLast[id]=js;(H.fst||(H.fst={}))[id]=doc;tdb.doc('household/main/stat/'+id).set(doc).catch(()=>{delete fstLast[id]});
+ fstLast[id]=js;(H.fst||(H.fst={}))[id]=doc;tdb.doc('household/main/stat/'+id).set(doc).catch(()=>{delete fstLast[id];delete H.fst[id]});
 }
 function connectTeam(id,t){
  tstUnsub?.();tstUnsub=null;tdb?.close?.();tdb=null;tstYear=null;if(!t){H.fst={};H.fgoal=null;return}
@@ -904,15 +911,15 @@ function connectTeam(id,t){
  tdb.doc('household/main/goal/week').onSnapshot(s=>{H.fgoal=s.exists?s.data():null;cache();render()},()=>{});
  subTeamStat();
 }
-function subTeamStat(){
- const y=cur.slice(0,4);if(!tdb||y===tstYear)return;tstYear=y;tstUnsub?.();let first=true;
- tstUnsub=tdb.collection('household/main/stat').where('date','>=',addDays(y+'-01-01',-6)).where('date','<=',y+'-12-31').onSnapshot(snap=>{
+function subTeamStat(){ // nur die Woche von cur (Mo bis So): Rangliste und Ziel brauchen nicht mehr
+ const mon=addDays(cur,-dow(cur));if(!tdb||mon===tstYear)return;tstYear=mon;tstUnsub?.();let first=true;
+ tstUnsub=tdb.collection('household/main/stat').where('date','>=',mon).where('date','<=',addDays(mon,6)).onSnapshot(snap=>{
   H.fst={};for(const x of snap.docs){const v=x.data();if(v?.date)H.fst[x.id]=v}
-  if(first){first=false;queueFirmStat(todayK())}
+  if(first){first=false;const t=todayK();for(let k=addDays(t,-dow(t));k<=t;k=addDays(k,1))queueFirmStat(k)} // ganze Woche nachreichen (z.B. nach Offline-Start oder Beitritt)
   cache();render();
  },()=>{});
 }
-function saveGoal(p){if(!tdb)return;const g={kpi:'appts',target:0,...(H.fgoal||{}),...p};H.fgoal=g;cache();render();tdb.doc('household/main/goal/week').set(g).catch(()=>setSync('Wochenziel nicht gespeichert'))}
+function saveGoal(p){if(!tdb)return;const g={kpi:'appts',target:0,...(H.fgoal||{}),...p};g.target=Math.max(0,Math.round(+g.target)||0);if(!KPI[g.kpi])g.kpi='appts';H.fgoal=g;cache();render();tdb.doc('household/main/goal/week').set(g).catch(()=>setSync('Wochenziel nicht gespeichert'))}
 const KPI={calls:'Anrufe',appts:'Termine',deals:'Abschlüsse',refs:'Empfehlungen'};
 function teamRows(kpi){ // eine Zeile pro Person mit Werten in dieser Woche, eigene immer
  const mon=addDays(cur,-dow(cur)),sun=addDays(mon,6),ppl={};
@@ -922,12 +929,12 @@ function teamRows(kpi){ // eine Zeile pro Person mit Werten in dieser Woche, eig
 }
 function teamCards(){
  if(!TMI)return `<div class="card wide"><h2>${ic('users')}<span>Team</span></h2><p class="mut" style="margin:0">Lade Kollegen in deine Firma ein, dann seht ihr hier Rangliste und Wochenziel. Zahnrad oben rechts.</p></div>`;
- const g={kpi:'appts',target:0,...(H.fgoal||{})},sum=teamRows(g.kpi).reduce((a,p)=>a+p.n,0),f=g.target?Math.min(1,sum/g.target):0;
+ const g={kpi:'appts',...(H.fgoal||{})},tgt=Math.max(0,Math.round(+g.target)||0),sum=teamRows(g.kpi).reduce((a,p)=>a+p.n,0),f=tgt?Math.min(1,sum/tgt):0; // Ziel kommt von Kollegen: nur als Zahl verwenden
  const rows=teamRows(rankK);
- return `<div class="card"><h2>${ic('target')}<span>Team-Wochenziel</span>${g.target&&sum>=g.target?'<span class="pill">Geschafft</span>':''}</h2>
-  <div class="big dot">${sum}<span style="font:600 16px Manrope"> / ${g.target||'?'} ${esc(KPI[g.kpi]||'')}</span></div><div class="prog"><i style="width:${f*100}%"></i></div>
+ return `<div class="card"><h2>${ic('target')}<span>Team-Wochenziel</span>${tgt&&sum>=tgt?'<span class="pill">Geschafft</span>':''}</h2>
+  <div class="big dot">${sum}<span style="font:600 16px Manrope"> / ${tgt||'?'} ${esc(KPI[g.kpi]||'')}</span></div><div class="prog"><i style="width:${f*100}%"></i></div>
   <div class="cats" style="margin:12px 0 8px">${FIRMW.map(k=>`<button class="chip${g.kpi===k?' on':''}" data-a="tgK" data-k="${k}">${KPI[k]}</button>`).join('')}</div>
-  <label class="f">Ziel diese Woche (fürs ganze Team)<input type="number" inputmode="numeric" id="tGoal" min="0" value="${g.target||''}" placeholder="z.B. 20"></label></div>
+  <label class="f">Ziel diese Woche (fürs ganze Team)<input type="number" inputmode="numeric" id="tGoal" min="0" value="${tgt||''}" placeholder="z.B. 20"></label></div>
  <div class="card"><h2>${ic('trophy')}<span>Rangliste der Woche</span></h2>
   <div class="cats" style="margin:0 0 6px">${FIRMW.map(k=>`<button class="chip${rankK===k?' on':''}" data-a="rankK" data-k="${k}">${KPI[k]}</button>`).join('')}</div>
   <div class="rank">${rows.map((p,i)=>`<div class="rk${p.uid===me?' me':''}"><b class="dot">${i+1}</b><span>${esc(p.uid===me?'Du':(p.name||'Kollege'))}</span><b class="dot">${p.n}</b><div class="prog"><i style="width:${Math.round(p.p*100)}%"></i></div></div>`).join('')}</div>

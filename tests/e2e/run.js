@@ -88,7 +88,7 @@ async function handle(src, op, a) {
       const h = memberOf(uid), scoped = a.filters.find(([c]) => c === 'household_id');
       const target = a.op === 'upsert' ? a.row.household_id : scoped?.[2];
       if (!target || (target !== h && target !== DB.tm[uid])) { stats.denied++; return a.op === 'select' ? { data: [], error: null } : { error: { code: '42501', message: 'rls' } }; }
-      if (a.op === 'select') return { data: Object.values(DB.hd).filter((r) => pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
+      if (a.op === 'select') { if (target === DB.tm[uid] && a.filters.some(([c, , v]) => c === 'coll' && v === 'stat')) DB.lastStatQuery = JSON.stringify(a.filters.filter(([c]) => c.startsWith('data'))); return { data: Object.values(DB.hd).filter((r) => pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null }; }
       if (a.op === 'upsert') { if (a.row.coll === 'stat') stats.statWrites++; const r = { ...a.row, updated_by: uid }; DB.hd[[r.household_id, r.coll, r.id].join('/')] = r; rt(src.page, { table: t, new: r }); return { error: null }; }
       if (a.op === 'delete') { for (const k in DB.hd) if (pass(DB.hd[k], a.filters)) { const old = DB.hd[k]; delete DB.hd[k]; rt(src.page, { table: t, old }); } return { error: null }; }
     }
@@ -352,6 +352,28 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.click('#modeSw [data-k=f]'); await wait(900);
   ok((await A.page.textContent('.card[data-w=calls] .big')).trim().startsWith('1'), 'Anrufe +1, sofort umgeschaltet: Wert 1 bleibt');
   ok(dA().some((d) => d.c?.calls === 1), 'Anruf im Tagesdoc gespeichert');
+  // Review-Fix: zweiter Tipp auf Speichern, während das Betragsfeld noch den Fokus hat, bucht nicht doppelt
+  await A.page.click('[data-a=dPlus][data-k=deals]'); await wait(150);
+  await A.page.fill('#dealAmt', '70');
+  await A.page.evaluate(() => { document.getElementById('dealAmt').focus(); const b = document.querySelector('[data-a=dSave]'); b.click(); b.click(); });
+  await A.page.evaluate(() => document.activeElement.blur()); await wait(900);
+  ok(dA().some((d) => d.c?.deals === 1 && d.deals?.length === 1) && !dA().some((d) => 'null' in (d.c || {})), 'Speichern doppelt getippt: nur ein Abschluss (' + JSON.stringify(dA().map((d) => [d.c, d.deals?.length])) + ')');
+  await A.page.click('.card[data-w=deals] [data-a=dMinus]'); await wait(100); await A.page.click('.card[data-w=deals] [data-a=dMinus]'); await wait(900);
+  ok(dA().some((d) => d.c?.deals === 0 && d.deals?.length === 0), 'Minus mit Rückfrage entfernt den Abschluss wieder');
+  await A.page.click('.card[data-w=deals] [data-a=dMinus]'); await wait(150);
+  ok(!(await A.page.textContent('.card[data-w=deals]')).includes('löschen?'), 'Minus bei 0 fragt nicht nach Löschen');
+  // Score/Jahr zählen nur den aktiven Modus: Firmen-Eintrag an einem leeren Tag ist privat kein getrackter Tag
+  const tracked = async () => +(await A.page.$eval('#yStats', (e) => e.querySelectorAll('b')[1].textContent));
+  await A.page.click('#modeSw [data-k=p]'); await A.page.evaluate(() => { location.hash = 'jahr'; }); await wait(300);
+  const tr0 = await tracked();
+  await A.page.click('#modeSw [data-k=f]'); await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  for (let i = 0; i < 10; i++) await A.page.click('[data-a=prev]');
+  await A.page.click('.card[data-w=calls] [data-a=cnt][data-d="1"]'); await A.page.click('[data-a=today]'); await wait(700);
+  await A.page.click('#modeSw [data-k=p]'); await A.page.evaluate(() => { location.hash = 'jahr'; }); await wait(300);
+  ok(await tracked() === tr0, 'Privat: Firmen-Eintrag zählt nicht als getrackter Tag (' + tr0 + ')');
+  await A.page.click('#modeSw [data-k=f]'); await wait(200);
+  ok(await tracked() >= 1, 'Firma: Jahr zeigt den Firmen-Tag');
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
   await A.page.click('[data-a=dPlus][data-k=deals]'); await wait(150);
   await A.page.fill('#dealAmt', '500'); await A.page.click('[data-a=dSp][data-k=av]'); await A.page.click('[data-a=dSave]'); await wait(900);
   ok(dA().some((d) => d.c?.deals === 1 && d.deals?.[0]?.a === 500 && d.deals[0].s === 'av'), 'Abschluss mit 500 € Altersvorsorge gespeichert');
@@ -391,6 +413,11 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await C.page.click('[data-a=tgK][data-k=appts]'); await wait(200);
   await C.page.fill('#tGoal', '20'); await C.page.press('#tGoal', 'Tab'); await wait(1500);
   ok(/\/ 20 Termine/.test((await A.page.textContent('#tgrid')).replace(/\s+/g, ' ')), 'Team-Wochenziel vom Kollegen (20 Termine) bei Steven live');
+  { const g = DB.hd[[fId, 'goal', 'week'].join('/')]; g.data = { kpi: 'appts', target: '"><b id="evil">x</b>' }; rt(C.page, { table: 'jp_hh_docs', new: g }); await wait(1200);
+    ok(!(await A.page.$('#evil')), 'Wochenziel aus fremder Hand wird nicht als HTML eingefügt');
+    g.data = { kpi: 'appts', target: 20 }; rt(C.page, { table: 'jp_hh_docs', new: g }); await wait(1000); }
+  { const q = JSON.parse(DB.lastStatQuery || '[]'), lo = q.find((f) => f[1] === 'gte')?.[2], hi = q.find((f) => f[1] === 'lte')?.[2];
+    ok(lo && hi && (Date.parse(hi) - Date.parse(lo)) / 864e5 === 6, 'Team-Stats: nur die laufende Woche abgefragt (' + lo + ' bis ' + hi + ')'); }
   await A.page.screenshot({ path: OUT + 'f2_team.png' });
   await B.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
   ok(!(await B.page.$('.card[data-w=calls]')) && await B.page.isHidden('#modeSw'), 'Lisa sieht nichts vom Firmen-Modus');
