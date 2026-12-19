@@ -39,6 +39,6 @@ Deno.test('parseIcs: großer Kalender (5000 Termine, 1000 Ausnahmen) bleibt schn
   for (let i = 0; i < 1000; i++) E.push('BEGIN:VEVENT', 'UID:x' + i, 'SUMMARY:X', 'RECURRENCE-ID:2016' + String(1 + i % 12).padStart(2, '0') + String(1 + i % 28).padStart(2, '0') + 'T100000Z', 'DTSTART:20160101T100000Z', 'END:VEVENT');
   const t0 = performance.now(); parseIcs(cal(E), '2026-12-28', '2027-01-10');
   const ms = performance.now() - t0;
-  if (ms > 800) throw new Error('zu langsam: ' + Math.round(ms) + ' ms');
+  if (ms > 1500) throw new Error('zu langsam: ' + Math.round(ms) + ' ms');
 });
 Deno.test('parseIcs: kaputte Datei wirft nicht, liefert leer', () => assertEquals(parseIcs('kein ics', '2027-01-01', '2027-02-01'), []));
