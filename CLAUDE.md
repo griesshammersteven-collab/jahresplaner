@@ -19,6 +19,8 @@ Nutzung privat zu zweit: jede Person hat ein eigenes Konto, beide teilen sich ei
 1. Aufs Handy installieren (iPhone Safari → Teilen → Zum Home-Bildschirm), mit Frau einrichten.
 2. Push-Erinnerungen: live und auf dem iPhone abgenommen (19.12., Apple-Push, Lauf 16:15 → sent=1). Tipp auf die Nachricht öffnet "Heute" (geprüft). Bewusst aufgeschobene Kleinigkeiten aus dem Review: 23:56 bis 23:59 feuert nie, keine Wiederholung bei Sendefehlern, "Aktiv"-Status kann veralten, 403-Geräte werden nicht gelöscht. Spec/Plan in `docs/superpowers/`.
 
+3. **Sport-Reiter (Hometrainer)**: Fragen beantwortet, Design-Dokument folgt. Persönliche Vorgaben (Gesundheit, Umfang) stehen nur in `HANDOFF.local.md`, nie ins öffentliche Repo.
+
 **Später / optional:**
 - **KI-Coach** (Steven: "erst ohne, später nach"). Code ist schon da (`runCoach` in app.js, Tab ausgeblendet, `sample=null`). Plan: Supabase Edge Function mit Anthropic-API-Key als Secret, die den Prompt annimmt; Client ruft sie mit dem User-JWT auf. Dann `sample` auf diese Funktion mappen, Nav-Link `#coach` und `'coach'` in `route()` wieder rein. Aktuelles Modell nehmen.
 - Datenübernahme aus dem alten Claude-Artifact (siehe unten), falls dort schon echte Daten liegen.
@@ -57,6 +59,7 @@ Pfade der App → Tabellen (Mapping in `store.js`):
 | `household/main/tx/<id>` | `jp_hh_docs coll='tx'` | Buchung {amt, cat, note, date, ts, by} |
 | `household/main/chal/<id>` | `jp_hh_docs coll='chal'` | Paar-Challenge {title, len, lv, start, by} |
 | `household/main/plog/<chal>_<uid>` | `jp_hh_docs coll='plog'` | Abhak-Log pro Person {chal, uid, name, log{date:true}} |
+| `household/main/stat/<uid>_<datum>` | `jp_hh_docs coll='stat'` | Vergleichswerte {uid, name, date, w:{typ:{p,t}}}, nur Typen mit `share:true` im Widget, nur Zahlen. Berechnung in `stat.js` (Test: `node tests/stat.test.js`). Ausschalten: RPC `jp_stat_drop(p_type)` |
 
 - Privat: alles in `jp_user_docs` (RLS `user_id = auth.uid()`)
 - Geteilt: `jp_hh_docs` (RLS `jp_is_member(household_id)`), `updated_by` setzt ein Trigger
