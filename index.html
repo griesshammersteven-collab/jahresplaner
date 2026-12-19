@@ -25,6 +25,7 @@
  <a href="#heute" data-v="heute"><i data-i="sun"></i>Heute</a>
  <a href="#budget" data-v="budget"><i data-i="wallet"></i>Budget</a>
  <a href="#prov" data-v="prov" hidden><i data-i="euro"></i>Provision</a>
+ <a href="#angebote" data-v="angebote" hidden><i data-i="doc"></i>Angebote</a>
  <a href="#challenges" data-v="challenges"><i data-i="trophy"></i>Challenges</a>
  <a href="#jahr" data-v="jahr"><i data-i="grid"></i>Jahr</a>
  <a href="#sport" data-v="sport"><i data-i="dumbbell"></i>Sport</a>
@@ -119,6 +120,8 @@
 </div>
 </section>
 
+<section class="sec" id="v-angebote"><div class="grid" id="agBody"></div></section>
+
 <section class="sec" id="v-sport"><div class="grid" id="spBody"></div></section>
 
 <dialog id="sportDlg" class="player"><div id="spPlayer"></div></dialog>
@@ -153,6 +156,7 @@
 </dialog>
 
 <dialog id="wdlg"><div id="wbody"></div></dialog>
+<section id="print" aria-hidden="true"></section>
 
 <div class="gate" id="gate" hidden>
  <div class="gcard">
@@ -200,6 +204,7 @@
 <script src="stat.js"></script>
 <script src="sport.js"></script>
 <script src="firm.js"></script>
+<script src="offer.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

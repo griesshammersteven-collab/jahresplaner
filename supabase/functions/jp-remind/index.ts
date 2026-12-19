@@ -47,7 +47,10 @@ Deno.serve(async (req) => {
         plogs = hd.filter((x) => x.coll === 'plog').map((x) => x.data);
       }
     }
-    const ctx = { today, day: week[today] || {}, week, chals, plogs, uid };
+    // Angebote (Branche Handwerk) nur laden, wenn das Nachfass-Widget fällig ist. Die Nachricht nennt nur die Anzahl.
+    const offers = widgets.some((w) => w.type === 'offers')
+      ? (must(await db.from('jp_user_docs').select('data').eq('user_id', uid).like('id', 'o%')) as any[]).map((r) => r.data) : [];
+    const ctx = { today, day: week[today] || {}, week, chals, plogs, uid, offers };
     const msgs = new Map(widgets.map((w) => [w.id, reminder(w, ctx)] as const).filter(([, m]) => m));
     out.due += msgs.size;
     if (!msgs.size) continue;

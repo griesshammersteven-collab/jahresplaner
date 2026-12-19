@@ -259,3 +259,40 @@ dialog{overscroll-behavior:contain}
 .rk .prog{grid-column:2/-1;margin-top:0}
 .rk.me span{font-weight:800;color:var(--acc)}
 .seg[hidden],nav a[hidden]{display:none!important}
+/* Angebote (Handwerk) */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.kat{display:grid;grid-template-columns:minmax(0,1fr) 92px 96px auto;gap:6px;align-items:center;margin-bottom:6px}
+.pos{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:6px}
+.pos .row{flex-wrap:nowrap;gap:6px}
+.pos select{flex:0 0 auto;width:auto;max-width:130px}
+.pos .row .chip{margin-left:auto}
+.picker{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.ofr{color:inherit;text-decoration:none;padding:4px 0}
+.ofr small{display:block}
+.logo{max-height:56px;max-width:160px;border-radius:8px;background:#fff;padding:4px}
+.sumbar{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:5;grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--dlg);border:1px solid var(--line);box-shadow:0 10px 30px var(--shadow)}
+.sumbar #ofSumV{display:flex;flex-wrap:wrap;gap:4px 14px;flex:1;font-size:13px;color:var(--mut)}
+.sumbar b{color:var(--ink);font-size:15px}
+@media(min-width:900px){.sumbar{bottom:16px}}
+#print{display:none}
+@media print{
+ @page{size:A4;margin:18mm}
+ body>*:not(#print){display:none!important}
+ html,body{background:#fff!important;color:#000!important}
+ #print{display:block;font:10.5pt/1.45 Manrope,Arial,sans-serif;color:#000}
+ .pvh{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+ .pvh img{max-height:22mm;max-width:60mm}
+ .pvb{text-align:right;font-size:9.5pt}
+ .pva{margin-top:14mm;min-height:30mm}.pva small{font-size:7.5pt;text-decoration:underline}
+ .pvm{text-align:right;margin-top:-30mm;font-size:9.5pt}
+ #print h1{font-size:18pt;margin:12mm 0 4mm}
+ #print table{width:100%;border-collapse:collapse;margin:4mm 0}
+ #print th,#print td{padding:2mm 1.5mm;border-bottom:.3mm solid #bbb;text-align:left;vertical-align:top}
+ #print th{border-bottom:.5mm solid #000;font-size:9pt}
+ #print .n{text-align:right;white-space:nowrap}
+ .pvt{width:60%!important;margin-left:auto!important}
+ .pvg td{font-weight:800;border-bottom:.6mm double #000}
+ .pvf{margin-top:12mm;padding-top:3mm;border-top:.3mm solid #999;font-size:8pt;color:#333}
+ #print tr{break-inside:avoid}
+}
+a.chip{color:inherit;text-decoration:none}
