@@ -111,7 +111,7 @@ let CK=null,HHI=null;
 function loadCache(u){CK='jp1:'+u;S=fixS(null);D={};M={};H={plan:null,tx:{},ch:{},pl:{}};HHI=null;try{const c=JSON.parse(localStorage.getItem(CK)||'null');if(c){S=fixS(c.S);D=c.D||{};M=c.M||{};if(c.H)H={plan:c.H.plan||null,tx:c.H.tx||{},ch:c.H.ch||{},pl:c.H.pl||{}};HHI=c.HHI||null}}catch(e){}}
 {const last=localStorage.getItem('jp1:last');if(last)loadCache(last)}
 let cur=todayK(),bm=ymOf(cur),view='heute',txCat=null,editMode=false,needRender=false,draft=null;
-let db=null,col=null,ready=false,hhReady=false,plReady=false,me=null,armDel=null,sample=null,txUnsub=null,txYear=null;
+let db=null,col=null,ready=false,hhReady=false,plReady=false,me=null,armDel=null,sample=null,txUnsub=null,txYear=null,stUnsub=null,stYear=null;
 const pend={},busy={},again={},timers={},ver={};
 const day=(k=cur)=>D[k]||(D[k]={});
 const plan=()=>H.plan||DEFPLAN;
@@ -121,7 +121,7 @@ const body=id=>id==='settings'?S:id==='hh'?H.plan:id.startsWith('pl:')?H.pl[id.s
 const isReady=id=>id==='hh'?hhReady:id.startsWith('pl:')?plReady:ready;
 const setSync=t=>{$('sync').textContent=t;$('sync2').textContent='Status: '+t};
 function cache(){if(!CK)return;try{localStorage.setItem(CK,JSON.stringify({S,D,M,H,HHI}))}catch(e){}}
-function save(id){cache();pend[id]=1;ver[id]=(ver[id]||0)+1;if(!db||!isReady(id))return;clearTimeout(timers[id]);timers[id]=setTimeout(()=>flush(id),500)}
+function save(id){statHook(id);cache();pend[id]=1;ver[id]=(ver[id]||0)+1;if(!db||!isReady(id))return;clearTimeout(timers[id]);timers[id]=setTimeout(()=>flush(id),500)}
 async function flush(id){
  if(busy[id]){again[id]=1;return}
  busy[id]=1;const v=ver[id];
@@ -258,13 +258,14 @@ function wCard(w){
   case 'counter':{const v=d.c?.[w.id]||0;pill=v>=c.goal?'Ziel erreicht':'';
    b=`<div class="row" style="align-items:center"><div class="big dot">${v}<span style="font:600 16px Manrope"> / ${c.goal} ${esc(c.unit)}</span></div><button class="ib" data-a="cnt" data-k="${esc(w.id)}" data-d="-1" aria-label="Weniger">${ic('minus')}</button><button class="btn" data-a="cnt" data-k="${esc(w.id)}" data-d="1" style="flex:none">+${c.step}</button></div><div class="prog"><i style="width:${Math.min(100,v/c.goal*100)}%"></i></div>`;break}
  }
+const cmp=JPStat.COMPARABLE.includes(w.type)&&w.share&&db?cmpBlock(w):'';
  const bar=editMode?`<div class="ebar"><button class="ib" data-a="wup" data-k="${esc(w.id)}" aria-label="Nach vorne">${ic('up')}</button><button class="ib" data-a="wdn" data-k="${esc(w.id)}" aria-label="Nach hinten">${ic('down')}</button><button class="chip" data-a="whide" data-k="${esc(w.id)}">Ausblenden</button></div>`:'';
- return `<div class="card" data-w="${esc(w.id)}"><h2>${ic(T.i)}<span>${esc(wTitle(w))}</span>${pill?`<span class="pill">${esc(pill)}</span>`:''}<button class="ib sm" data-a="wcfg" data-k="${esc(w.id)}" aria-label="${esc(wTitle(w))} einstellen">${ic('gear')}</button></h2>${b}${bar}</div>`;
+ return `<div class="card" data-w="${esc(w.id)}"><h2>${ic(T.i)}<span>${esc(wTitle(w))}</span>${pill?`<span class="pill">${esc(pill)}</span>`:''}<button class="ib sm" data-a="wcfg" data-k="${esc(w.id)}" aria-label="${esc(wTitle(w))} einstellen">${ic('gear')}</button></h2>${b}${cmp}${bar}</div>`;
 }
 
 function render(){
  if(typing()||$('wdlg').open){needRender=true;return}
- needRender=false;applyDesign();
+ needRender=false;applyDesign();subStat();
  const h=new Date().getHours(),now=todayK();
  $('hi').textContent=(h<5?'Gute Nacht':h<11?'Guten Morgen':h<17?'Hallo':h<22?'Guten Abend':'Gute Nacht')+(S.name?', '+S.name:'');
  $('date').textContent=cur===now?'Heute, '+fmtDate(cur).split(', ')[1]:fmtDate(cur);
@@ -380,6 +381,7 @@ function rCfg(){
  $('wbody').innerHTML=`<h2 style="margin:0 0 16px;display:flex;gap:10px;align-items:center">${ic(T.i)}${esc(wTitle(w))} einstellen</h2>
   <div class="cfg"><label class="f">Titel<input type="text" data-dt="1" value="${esc(w.title)}" placeholder="${esc(T.t)}"></label>${T.f.map(f).join('')}
   ${REMINDABLE.includes(w.type)?`<label class="f">Erinnerung um (leer = keine)<input type="time" step="300" data-dr="1" value="${esc(w.remind||'')}"></label>${pushState()==='on'?'':'<p class="note">Erinnerungen musst du einmal pro Gerät erlauben: Zahnrad oben rechts.</p>'}`:''}
+  ${JPStat.COMPARABLE.includes(w.type)?`<label class="tg"><input type="checkbox" data-dsh="1"${w.share?' checked':''}>Mit ${esc(partnerName())} vergleichen</label>`:''}
   ${T.sc===false?'':`<label class="tg"><input type="checkbox" data-ds="1"${w.score!==false?' checked':''}>Zählt zum Tages-Score</label>`}</div>
   <div class="row" style="margin-top:20px"><button class="btn" data-a="wsave">Speichern</button><button class="btn ghost" data-a="wclose">Abbrechen</button></div>
   ${w._new?'':`<button class="chip" style="margin-top:12px" data-a="${T.add?'wdel':'whideD'}">${T.add?'Widget löschen':'Ausblenden'}</button>`}`;
@@ -387,6 +389,7 @@ function rCfg(){
 function draftInput(t){
  if(t.dataset.dt)draft.title=t.value.trim()?t.value:'';
  else if(t.dataset.ds)draft.score=t.checked;
+ else if(t.dataset.dsh){if(t.checked)draft.share=true;else delete draft.share}
  else if(t.dataset.dr){if(t.value)draft.remind=t.value;else delete draft.remind}
  else if(t.dataset.df){const k=t.dataset.df;
   if(t.dataset.li!=null)draft.cfg[k][+t.dataset.li].t=t.value;
@@ -400,7 +403,8 @@ function saveCfg(){
   if(t==='text'&&!String(w.cfg[k]).trim()&&D0[k])w.cfg[k]=D0[k];
  }
  delete w._new;
- const i=S.widgets.findIndex(x=>x.id===w.id);if(i<0)S.widgets.push(w);else S.widgets[i]=w;
+ const i=S.widgets.findIndex(x=>x.id===w.id),was=i<0?null:S.widgets[i];if(i<0)S.widgets.push(w);else S.widgets[i]=w;
+ if(was?.share&&!w.share)restat();
  draft=null;$('wdlg').close();save('settings');render();
 }
 
@@ -644,7 +648,7 @@ async function enter(user){
  render();
 }
 function connect(id,hh){
- db?.close?.();txUnsub=null;txYear=null;ready=hhReady=plReady=false;
+ db?.close?.();txUnsub=null;txYear=null;stUnsub=null;stYear=null;ready=hhReady=plReady=false;
  db=window.JPStore.makeDb(sb,id,hh);db.hh=hh;
  col=db.collection('data/users/'+id);
  setSync('Verbinde…');
@@ -674,6 +678,42 @@ function connect(id,hh){
  },()=>setSync('Paar-Sync gestört'));
  subTx();
 }
+/* ---------- Vergleich mit Partnerin/Partner (Werte: stat.js, Doc household/main/stat/<uid>_<datum>) ---------- */
+const statT={};
+function queueStat(k){clearTimeout(statT[k]);statT[k]=setTimeout(()=>writeStat(k),800)}
+function writeStat(k){if(!db||!me)return;const doc={uid:me,name:S.name||'',date:k,w:JPStat.statOf(S.widgets,D,k)};(H.st||(H.st={}))[me+'_'+k]=doc;db.doc('household/main/stat/'+me+'_'+k).set(doc).catch(()=>{})}
+function statHook(id){
+ if(id==='settings')return queueStat(todayK());
+ if(!/^d\d{4}-\d\d-\d\d$/.test(id))return;
+ const k=id.slice(1),t=todayK(),sun=addDays(k,6-dow(k));queueStat(k);
+ for(let x=addDays(k,1);x<=t&&x<=sun;x=addDays(x,1))queueStat(x); // Wochenwerte der späteren Tage ändern sich mit
+}
+function restat(){for(const x of Object.values(H.st||{}))if(x?.uid===me&&x.date)queueStat(x.date)} // Ausschalten: Typ aus allen eigenen Stats entfernen
+function subStat(){
+ const y=cur.slice(0,4);if(!db||y===stYear)return;stYear=y;stUnsub?.();let first=true;
+ stUnsub=db.collection('household/main/stat').where('date','>=',y+'-01-01').where('date','<=',y+'-12-31').onSnapshot(snap=>{
+  const mine={};for(const[k,v]of Object.entries(H.st||{}))if(v?.uid===me&&!v.date?.startsWith(y))mine[k]=v;
+  H.st=mine;for(const x of snap.docs){const v=x.data();if(v?.date)H.st[x.id]=v}
+  if(first){first=false;queueStat(todayK())}
+  cache();render();
+ },()=>{});
+}
+function partnerLatest(){let l=null;for(const x of Object.values(H.st||{}))if(x?.uid&&x.uid!==me&&(!l||x.date>l.date))l=x;return l}
+const partnerName=()=>partnerLatest()?.name||'Partnerin/Partner';
+function partnerStat(type,k){
+ const l=partnerLatest();if(!l?.w?.[type])return null;
+ const d=Object.values(H.st).find(x=>x?.uid===l.uid&&x.date===k)?.w?.[type];
+ return d?{name:l.name||'Partner',p:d.p,t:d.t}:{name:l.name||'Partner',p:0,t:'noch nichts eingetragen'};
+}
+function cmpBlock(w){
+ const m=JPStat.statOf([w],D,cur)[w.type],o=partnerStat(w.type,cur),pc=p=>Math.round((p||0)*100)+' %';
+ if(!m)return '';
+ if(!o)return `<p class="cmp cmph mut">${esc(partnerName())} teilt das noch nicht.</p>`;
+ const vis=p=>w.type==='water'?glass(p):`<div class="prog"><i style="width:${Math.round((p||0)*100)}%"></i></div>`;
+ const col=(n,s,c)=>`<div class="cmpc${c}"><b>${esc(n)}</b>${vis(s.p)}<span class="dot">${pc(s.p)}</span><small>${esc(s.t)}</small></div>`;
+ return `<div class="cmp${w.type==='water'?' cmpw':''}" role="group" aria-label="Du ${pc(m.p)}, ${esc(o.name)} ${pc(o.p)}">${col('Du',m,'')}${col(o.name,o,' o')}</div>`;
+}
+
 /* ---------- Push-Erinnerungen (Server: supabase/functions/jp-remind) ---------- */
 const REMINDABLE=['water','sleep','move','focus','habit','supps','check','counter','paar'];
 function pushState(){

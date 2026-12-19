@@ -163,6 +163,36 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   ok(ca.includes('Lisa') && ca.includes('Heute ✓'), 'Steven sieht Lisas Haken live');
   await A.page.screenshot({ path: OUT + 'a5_paar.png' });
 
+  // --- Vergleich im Widget ---
+  const share = async (P, type, on = true) => {
+    await P.page.evaluate(() => { location.hash = 'heute'; }); await wait(250);
+    await P.page.click(`[data-a=wcfg][data-k=${type}]`); await wait(200);
+    if (on) await P.page.check('#wdlg [data-dsh]'); else await P.page.uncheck('#wdlg [data-dsh]');
+    await P.page.click('#wdlg [data-a=wsave]'); await wait(700);
+  };
+  ok(!!(await (async () => { await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300); await A.page.click('[data-a=wcfg][data-k=water]'); await wait(200); const l = await A.page.textContent('#wdlg'); await A.page.click('#wdlg [data-a=wclose]'); return /Mit .+ vergleichen/.test(l); })()), 'Schalter "Mit … vergleichen" im Wasser-Zahnrad');
+  await share(A, 'water'); await share(B, 'water'); await share(B, 'sleep'); await share(A, 'sleep'); await share(A, 'focus');
+  await A.page.fill('.card[data-w=note] textarea', 'GeheimNotiz'); await wait(200);
+  for (let i = 0; i < 4; i++) { await A.page.click('.card[data-w=water] [data-a=w][data-k="1"]'); await wait(120); }
+  for (let i = 0; i < 2; i++) { await B.page.click('.card[data-w=water] [data-a=w][data-k="1"]'); await wait(120); }
+  await wait(2500);
+  const cmp = async (P, t) => ((await P.page.$(`.card[data-w=${t}] .cmp`)) ? (await P.page.textContent(`.card[data-w=${t}] .cmp`)).replace(/\s+/g, ' ') : '');
+  const wA = await cmp(A, 'water'), wB = await cmp(B, 'water');
+  ok(/Du.*50 %.*Lisa.*25 %/.test(wA), 'Steven sieht Wasser: Du 50 %, Lisa 25 % (' + wA + ')');
+  ok(/Du.*25 %.*Steven.*50 %/.test(wB), 'Lisa sieht Wasser: Du 25 %, Steven 50 % (' + wB + ')');
+  ok((await cmp(A, 'focus')).includes('Lisa teilt das noch nicht'), 'Fokus: Lisa teilt nicht → Hinweis');
+  await (await A.page.$('.card[data-w=water]')).screenshot({ path: OUT + 'a7_vergleich_wasser.png' });
+  await (await A.page.$('.card[data-w=sleep]')).screenshot({ path: OUT + 'a8_vergleich_schlaf.png' });
+  await A.page.click('[aria-label="Vorheriger Tag"]'); await wait(500);
+  ok((await cmp(A, 'sleep')).includes('noch nichts eingetragen'), 'Gestern: Lisa teilt Schlaf, ohne Eintrag → 0 % noch nichts eingetragen');
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await A.page.click('[aria-label="Nächster Tag"]'); await wait(400);
+  const statDocs = () => Object.values(DB.hd).filter((r) => r.coll === 'stat');
+  ok(statDocs().length >= 2 && !statDocs().some((r) => JSON.stringify(r.data).includes('GeheimNotiz')), 'Stat-Docs enthalten keine Notiz-Texte (' + statDocs().length + ' Docs)');
+  await share(B, 'water', false); await wait(2500);
+  const lisaUid = DB.sess.frau;
+  ok(!statDocs().some((r) => r.data.uid === lisaUid && r.data.w && r.data.w.water), 'Lisa ausgeschaltet: Wasser aus allen ihren Stat-Docs entfernt');
+  ok((await cmp(A, 'water')).includes('Lisa teilt das noch nicht'), 'Steven sieht danach "Lisa teilt das noch nicht"');
+
   // --- Privatsphäre: Tagesdaten getrennt ---
   await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
   const udA = Object.values(DB.ud).filter((r) => r.user_id === DB.sess.steven).map((r) => r.id);

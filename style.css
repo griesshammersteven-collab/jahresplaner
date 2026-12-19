@@ -197,3 +197,15 @@ label.btn{cursor:pointer}
 .card.flash{animation:flash 1.6s ease-out}
 @keyframes flash{0%,30%{box-shadow:0 0 0 2px var(--acc),0 0 28px color-mix(in srgb,var(--acc) 45%,transparent)}100%{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.card.flash{animation:none;outline:2px solid var(--acc);outline-offset:2px}}
+
+/* Vergleich mit Partnerin/Partner im Widget */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--soft)}
+.cmpc{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cmpc b{font-size:13px;font-weight:700}
+.cmpc .dot{font-size:20px;font-weight:800}
+.cmpc small{color:var(--mut);font-size:12px;overflow-wrap:anywhere}
+.cmpc.o b,.cmpc.o .dot{color:var(--mut)}
+.cmpc.o .prog i{background:var(--mut)}
+.cmpw .cmpc{align-items:center;text-align:center}
+.cmpw .glass{width:56px;height:70px}
+.cmph{display:block;font-size:13px}
