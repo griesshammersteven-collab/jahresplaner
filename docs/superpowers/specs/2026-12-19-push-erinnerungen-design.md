@@ -71,7 +71,7 @@ Nachrichten-Titel: Widget-Titel (z.B. "Wasser & Essen"). Mehrere fällige Widget
 - **Speicherung der Uhrzeit:** im Widget-Objekt in `settings.widgets[]` als `remind: "HH:MM"` oder fehlend. Kein neues Tabellenfeld nötig, Sync läuft wie bisher.
 - **Edge Function `jp-remind`** (Deno/TypeScript):
   1. Aufruf nur mit geheimem Header (Shared Secret aus Vault/Function-Secret); `verify_jwt` aus.
-  2. Jetzt in Europe/Berlin bestimmen; fällig sind Widgets mit `remind` im Fenster `(jetzt - 5 min, jetzt]`.
+  2. Jetzt in Europe/Berlin bestimmen; fällig sind Widgets mit `remind` im Fenster `(jetzt - 10 min, jetzt]` (doppelt so lang wie der Cron-Takt, damit ein verspäteter Lauf nichts verpasst; Doppelte verhindert `jp_push_sent`).
   3. Für Nutzer mit mindestens einer Subscription: `settings` und `d<heute>` aus `jp_user_docs` lesen, für `paar` zusätzlich `chal`/`plog` des Haushalts aus `jp_hh_docs`.
   4. Offene Widgets nach der Tabelle oben bestimmen. Vor dem Senden Zeile in `jp_push_sent` per `insert … on conflict do nothing` anlegen; nur wenn eingefügt, senden (verhindert Doppelte auch bei überlappenden Läufen).
   5. Push an alle Subscriptions der Person. Antwort 404/410 → Subscription löschen.
