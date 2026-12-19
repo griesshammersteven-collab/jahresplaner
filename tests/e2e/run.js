@@ -450,7 +450,11 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   rt(B.page, { table: 'jp_user_docs', new: {} }); await wait(700);
   ok(await A.page.evaluate(() => document.activeElement?.dataset?.of === 'customer.name' && document.activeElement.value === 'Familie Müller GbR'), 'Tippen im Editor: Fokus und Wert bleiben bei Realtime-Event');
   await A.page.press('[data-of="customer.name"]', 'Tab'); await wait(200);
-  await A.page.click('[data-a=ofKat]'); await wait(150); await A.page.click('[data-a=ofPick][data-k="0"]'); await wait(250);
+  // Review-Fix: leere Katalogzeile davor, Picker muss trotzdem die richtige Leistung einfügen
+  DB.ud[sA + '/katalog'].data.items.unshift({ id: 'leer', t: '', unit: 'Stk', price: 0, kind: 'other' });
+  rt(B.page, { table: 'jp_user_docs', new: {} }); await wait(800);
+  await A.page.click('[data-a=ofKat]'); await wait(150); await A.page.click('[data-a=ofPick]:has-text("Steckdose")'); await wait(250);
+  ok((await A.page.inputValue('[data-oi="0"][data-f=t]')) === 'Steckdose setzen', 'Katalog-Picker fügt trotz leerer Zeile die richtige Leistung ein');
   await A.page.fill('[data-oi="0"][data-f=qty]', '3'); await A.page.press('[data-oi="0"][data-f=qty]', 'Tab'); await wait(150);
   await A.page.click('[data-a=ofAdd][data-k=labor]'); await wait(250);
   await A.page.fill('[data-oi="1"][data-f=qty]', '2'); await A.page.press('[data-oi="1"][data-f=qty]', 'Tab'); await wait(300);
@@ -459,6 +463,10 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   const ofs = () => Object.values(DB.ud).filter((r) => r.user_id === sA && /^o/.test(r.id)).map((r) => r.data);
   const o0 = () => ofs().find((o) => o.customer?.name === 'Familie Müller GbR');
   ok(o0()?.items?.length === 2 && o0().items[1].price === 55, 'Angebot mit 2 Positionen gespeichert (Lohn mit Stundensatz 55 €)');
+  // Review-Fix: tippen und sofort zur Liste, die Eingabe muss trotzdem gespeichert werden, kein Geister-Angebot
+  await A.page.fill('[data-of="customer.city"]', 'Musterstadt'); await A.page.click('a.chip[href="#angebote"]'); await wait(900);
+  ok(o0()?.customer?.city === 'Musterstadt' && !Object.keys(DB.ud).some((k) => k.endsWith('/onull') || k.endsWith('/oundefined')), 'Tippen und sofort zur Liste: gespeichert, kein leeres Angebot');
+  await A.page.evaluate((id) => { location.hash = 'angebote/' + id; }, o0().id); await wait(400);
   await A.page.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
   await A.page.click('[data-a=ofPdf]'); await wait(250);
   const pv = await A.page.textContent('#print');
@@ -490,6 +498,11 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.evaluate((id) => { location.hash = 'angebote/' + id; }, oid); await wait(400);
   await A.page.click('[data-a=ofSt][data-k=draft]'); await wait(1800);
   ok(myStat()?.data.w.orders?.n === 0 && myStat()?.data.w.offers?.n === 0, 'Zurück auf Entwurf: Team-Zahlen sinken auf 0');
+  // Review-Fix: gelöschtes Angebot senkt die Team-Zahlen des Tages
+  await A.page.click('[data-a=ofSt][data-k=won]'); await wait(1800);
+  ok(myStat()?.data.w.orders?.n === 1, 'Wieder angenommen: Team zählt 1 Auftrag');
+  await A.page.click('[data-a=ofDel]'); await wait(100); await A.page.click('[data-a=ofDel]'); await wait(1800);
+  ok(myStat()?.data.w.orders?.n === 0 && myStat()?.data.w.offers?.n === 0 && !o0(), 'Angebot gelöscht: Team-Zahlen sinken auf 0');
   await A.page.evaluate(() => { location.hash = 'angebote'; }); await wait(300);
   await A.page.click('#agBody [data-a=ofNew]'); await wait(500);
   ok(/A-\d{4}-002/.test(await A.page.textContent('#v-angebote')), 'Zweites Angebot bekommt die Nummer -002');

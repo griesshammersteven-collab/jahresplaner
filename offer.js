@@ -14,8 +14,9 @@
     return { net, disc, netAfter, tax, gross: r2(netAfter + tax) };
   }
   const materialPrice = (cost, markup) => r2(nz(cost) * (1 + nz(markup) / 100));
-  function nextNo(offers, year) {
-    const seq = Math.max(0, ...(offers || []).filter((o) => o?.year === year).map((o) => nz(o.seq))) + 1;
+  /** last = {year, seq}: höchste je vergebene Nummer (auch gelöschte), damit keine Nummer zweimal rausgeht. */
+  function nextNo(offers, year, last) {
+    const seq = Math.max(0, last?.year === year ? nz(last.seq) : 0, ...(offers || []).filter((o) => o?.year === year).map((o) => nz(o.seq))) + 1;
     return { no: 'A-' + year + '-' + String(seq).padStart(3, '0'), seq };
   }
   const followDue = (offers, today) => (offers || []).filter((o) => o?.status === 'sent' && o.follow && o.follow <= today)

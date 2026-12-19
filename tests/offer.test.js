@@ -40,4 +40,8 @@ t('expired', () => {
   assert.strictEqual(O.expired({ status: 'sent', valid: '2027-01-04' }, '2027-01-05'), true);
   assert.strictEqual(O.expired({ status: 'won', valid: '2027-01-04' }, '2027-01-05'), false);
 });
+t('nextNo vergibt gelöschte Nummern nicht neu', () => {
+  assert.deepStrictEqual(O.nextNo([{ year: 2027, seq: 1 }], 2027, { year: 2027, seq: 5 }), { no: 'A-2027-006', seq: 6 });
+  assert.deepStrictEqual(O.nextNo([], 2028, { year: 2027, seq: 5 }), { no: 'A-2028-001', seq: 1 });
+});
 console.log(n + ' Tests ok');

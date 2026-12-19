@@ -33,7 +33,8 @@ Deno.serve(async (req) => {
   const settings = users.length ? must(await db.from('jp_user_docs').select('user_id,data').eq('id', 'settings').in('user_id', users)) as any[] : [];
 
   for (const { user_id: uid, data: S } of settings) try {
-    const widgets = ((S?.widgets || []) as Widget[]).filter((w: any) => w.on !== false && (w.m !== 'f' || S?.firm?.on) && due(w.remind, nowMin));
+    const br = (w: any) => w.br || (['calls', 'appts', 'deals', 'refs'].includes(w.type) ? 'sales' : ['hours', 'offers', 'revenue', 'ffocus'].includes(w.type) ? 'craft' : null);
+    const widgets = ((S?.widgets || []) as Widget[]).filter((w: any) => w.on !== false && (w.m !== 'f' || (S?.firm?.on && (!br(w) || br(w) === (S.firm.branch || 'sales')))) && due(w.remind, nowMin));
     if (!widgets.length) continue;
     const days = weekDays(today);
     const docs = must(await db.from('jp_user_docs').select('id,data').eq('user_id', uid).in('id', days.map((d) => 'd' + d))) as any[];

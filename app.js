@@ -179,9 +179,9 @@ function wScore(w,d,k){
   default:return[];
  }
 }
-function modeData(d){ // hat der Tag Einträge im aktiven Modus? (Firma: Zähler der Firmen-Widgets und Provisionen)
+function modeData(d){ // hat der Tag Einträge im aktiven Modus? (Firma: nur Widgets der aktuellen Branche)
  const fw=new Set(S.widgets.filter(w=>w.m==='f').map(w=>w.id)),c=Object.keys(d.c||{});
- if(mode()==='f')return c.some(k=>fw.has(k))||!!d.deals?.length||!!d.ffocus?.length;
+ if(mode()==='f'){const bw=new Set(modeW().map(w=>w.id)),cr=branch()==='craft';return c.some(k=>bw.has(k))||(!cr&&!!d.deals?.length)||(cr&&!!d.ffocus?.length)}
  return Object.keys(d).some(x=>x!=='coach'&&x!=='deals'&&x!=='ffocus'&&(x!=='c'||c.some(k=>!fw.has(k))));
 }
 function score(k){
@@ -607,6 +607,7 @@ function openLook(){
 }
 function route(){const h=location.hash.slice(1);
  if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));if(S.firm?.on)localStorage.setItem('jp-mode',S.widgets.find(w=>w.id===id)?.m==='f'?'f':'p');history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
+ for(const k in debounced)if(k.startsWith('of')){clearTimeout(debounced[k]);delete debounced[k];if(O[k.slice(2)]&&pend['o'+k.slice(2)])save('o'+k.slice(2))} // Editor verlassen: Getipptes sofort speichern
  if(h.startsWith('angebote')){view='angebote';ofId=h.split('/')[1]||null;ofKatOpen=false;render();window.scrollTo(0,0);return}
  view=['heute','budget','prov','challenges','jahr','sport'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
 function jumpTo(id){const el=[...document.querySelectorAll('.card[data-w]')].find(e=>e.dataset.w===id);if(!el)return window.scrollTo(0,0);
@@ -777,6 +778,7 @@ function connect(id,hh){
    else if(x.id[0]==='m')M[x.id.slice(1)]={tx:[],...v};
   }
   for(const k in O)if(!seenO[k]&&!pend['o'+k]&&!busy['o'+k])delete O[k]; // auf anderem Gerät gelöscht
+  if(!snap.docs.some(x=>x.id==='logo')&&!pend.logo&&!busy.logo)LOGO=null;
   if(!ready){ready=true;clearTimeout(to);setSync('Synchronisiert');Object.keys(pend).filter(k=>k!=='hh'&&!k.startsWith('pl:')).forEach(k=>flush(k))}
   cache();render();
  },()=>{clearTimeout(to);setSync('Offline, lokal gespeichert')});
@@ -972,7 +974,7 @@ function subTeamStat(){ // nur die Woche von cur (Mo bis So): Rangliste und Ziel
   cache();render();
  },()=>{});
 }
-function saveGoal(p){if(!tdb)return;const g={kpi:'appts',target:0,...(H.fgoal||{}),...p};g.target=Math.max(0,Math.round(+g.target)||0);if(!KPI[g.kpi])g.kpi='appts';H.fgoal=g;cache();render();tdb.doc('household/main/goal/week').set(g).catch(()=>setSync('Wochenziel nicht gespeichert'))}
+function saveGoal(p){if(!tdb)return;const g={kpi:KPIS()[1],target:0,...(H.fgoal||{}),...p};g.target=Math.max(0,Math.round(+g.target)||0);if(!KPIS().includes(g.kpi))g.kpi=KPIS()[1];H.fgoal=g;cache();render();tdb.doc('household/main/goal/week').set(g).catch(()=>setSync('Wochenziel nicht gespeichert'))}
 const KPI={calls:'Anrufe',appts:'Termine',deals:'Abschlüsse',refs:'Empfehlungen',hours:'Stunden',offers:'Angebote',orders:'Aufträge'};
 const KPIS=()=>branch()==='craft'?['hours','offers','orders']:FIRMW;
 function teamRows(kpi){ // eine Zeile pro Person mit Werten in dieser Woche, eigene immer
@@ -987,12 +989,12 @@ function teamCards(){
  const g={...(H.fgoal||{})};if(!ks.includes(g.kpi))g.kpi=ks[1];const tgt=Math.max(0,Math.round(+g.target)||0),sum=teamRows(g.kpi).reduce((a,p)=>a+p.n,0),f=tgt?Math.min(1,sum/tgt):0; // Ziel kommt von Kollegen: nur als Zahl verwenden
  const rows=teamRows(rankK);
  return `<div class="card"><h2>${ic('target')}<span>Team-Wochenziel</span>${tgt&&sum>=tgt?'<span class="pill">Geschafft</span>':''}</h2>
-  <div class="big dot">${sum}<span style="font:600 16px Manrope"> / ${tgt||'?'} ${esc(KPI[g.kpi]||'')}</span></div><div class="prog"><i style="width:${f*100}%"></i></div>
+  <div class="big dot">${dec(sum)}<span style="font:600 16px Manrope"> / ${tgt||'?'} ${esc(KPI[g.kpi]||'')}</span></div><div class="prog"><i style="width:${f*100}%"></i></div>
   <div class="cats" style="margin:12px 0 8px">${ks.map(k=>`<button class="chip${g.kpi===k?' on':''}" data-a="tgK" data-k="${k}">${KPI[k]}</button>`).join('')}</div>
   <label class="f">Ziel diese Woche (fürs ganze Team)<input type="number" inputmode="numeric" id="tGoal" min="0" value="${tgt||''}" placeholder="z.B. 20"></label></div>
  <div class="card"><h2>${ic('trophy')}<span>Rangliste der Woche</span></h2>
   <div class="cats" style="margin:0 0 6px">${ks.map(k=>`<button class="chip${rankK===k?' on':''}" data-a="rankK" data-k="${k}">${KPI[k]}</button>`).join('')}</div>
-  <div class="rank">${rows.map((p,i)=>`<div class="rk${p.uid===me?' me':''}"><b class="dot">${i+1}</b><span>${esc(p.uid===me?'Du':(p.name||'Kollege'))}</span><b class="dot">${p.n}</b><div class="prog"><i style="width:${Math.round(p.p*100)}%"></i></div></div>`).join('')}</div>
+  <div class="rank">${rows.map((p,i)=>`<div class="rk${p.uid===me?' me':''}"><b class="dot">${i+1}</b><span>${esc(p.uid===me?'Du':(p.name||'Kollege'))}</span><b class="dot">${dec(p.n)}</b><div class="prog"><i style="width:${Math.round(p.p*100)}%"></i></div></div>`).join('')}</div>
   <p class="note">${branch()==='craft'?'Geteilt werden nur Stunden und die Zahl der Angebote und Aufträge. Kunden und Beträge sieht nur du.':'Geteilt werden nur Anrufe, Termine, Abschlüsse und Empfehlungen. Provisionen sieht nur du.'}</p></div>`;
 }
 function rProv(){
@@ -1011,7 +1013,7 @@ function rProv(){
 }
 function ensureFirmWidgets(){ // fehlende Widgets der aktuellen Branche anlegen, nichts löschen
  for(const t of branch()==='craft'?CRAFTW:FIRMW)if(!S.widgets.some(w=>w.m==='f'&&w.type===t))S.widgets.push({id:S.widgets.some(w=>w.id===t)?t+'_f':t,type:t,m:'f',on:true,title:'',score:true,cfg:structuredClone(WT[t].def)});
- if(branch()==='craft'&&!S.widgets.some(w=>w.id==='office'))S.widgets.push({id:'office',type:'check',m:'f',br:'craft',on:true,title:'Büro',score:true,cfg:{items:['Rechnungen schreiben','Material bestellen','Rückrufe erledigen'].map(t=>({k:uid(),t}))}});
+ if(branch()==='craft'&&!S.firm.office&&!S.widgets.some(w=>w.id==='office')&&(S.firm.office=1))S.widgets.push({id:'office',type:'check',m:'f',br:'craft',on:true,title:'Büro',score:true,cfg:{items:['Rechnungen schreiben','Material bestellen','Rückrufe erledigen'].map(t=>({k:uid(),t}))}});
 }
 /* ---------- Angebote (Branche Handwerk). Kundendaten nur privat in jp_user_docs o<id>. Rechnen: offer.js ---------- */
 const OF_ST={draft:'Entwurf',sent:'Verschickt',won:'Angenommen',lost:'Abgelehnt'},OF_UNITS=['Stk','h','m','m²','m³','kg','pauschal'];
@@ -1036,24 +1038,27 @@ function ofItem(kind){const b=S.firm.biz;
  return{t:'',qty:1,unit:'Stk',price:0,kind:'other'};
 }
 function ofNew(){
- const t=todayK(),y=+t.slice(0,4),b=S.firm.biz,{no,seq}=JPOffer.nextNo(Object.values(O),y),id=uid();
+ if(db&&!ready){setSync('Einen Moment, Angebote werden geladen…');return}
+ const t=todayK(),y=+t.slice(0,4),b=S.firm.biz,{no,seq}=JPOffer.nextNo(Object.values(O),y,S.firm.lastNo),id=uid();S.firm.lastNo={year:y,seq};save('settings');
  O[id]={id,no,year:y,seq,status:'draft',created:t,sent:null,decided:null,follow:null,valid:addDays(t,+b.validDays||30),
   customer:{name:'',street:'',zip:'',city:'',mail:'',phone:''},items:[],discount:0,tax:+b.tax,intro:b.intro,outro:b.outro};
  save('o'+id);location.hash='angebote/'+id;
 }
-function ofDelete(id){delete O[id];clearTimeout(timers['o'+id]);delete pend['o'+id];cache();col?.doc('o'+id).delete().catch(()=>setSync('Löschen fehlgeschlagen'));location.hash='angebote'}
+function ofDelete(id){const o=O[id];delete O[id];clearTimeout(debounced['of'+id]);delete debounced['of'+id];for(const k of new Set([o?.sent,o?.decided]))if(k)queueFirmStat(k);clearTimeout(timers['o'+id]);delete pend['o'+id];cache();col?.doc('o'+id).delete().catch(()=>setSync('Löschen fehlgeschlagen'));location.hash='angebote'}
 function ofInput(t,changed){ // Eingabe im Editor: Wert setzen, Summen per DOM, speichern mit Debounce (kein render beim Tippen)
  const o=O[ofId];if(!o)return;
  if(t.dataset.of){const p=t.dataset.of.split('.'),f=p[p.length-1],tg=p.length>1?(o[p[0]]||(o[p[0]]={})):o;
   tg[f]=['discount','tax'].includes(f)?num(t.value):t.type==='date'?(t.value||null):t.value;
-  if(f==='follow'||f==='tax'){updTotals();save('o'+ofId);if(changed)render();return}}
+  if(f==='follow'||f==='tax'){updTotals();save('o'+ofId);if(changed)render();return}
+  if(f==='valid'){save('o'+ofId);return}}
  else{const it=o.items[+t.dataset.oi],f=t.dataset.f;if(!it)return;
   if(f==='qty'||f==='price')it[f]=num(t.value);
   else if(f==='cost'){it.cost=num(t.value);it.price=JPOffer.materialPrice(it.cost,S.firm.biz.markup);const pe=document.querySelector(`[data-oi="${t.dataset.oi}"][data-f=price]`);if(pe)pe.value=dec(it.price)}
-  else if(f==='kind'){Object.assign(it,{...ofItem(t.value),t:it.t||ofItem(t.value).t,qty:it.qty});save('o'+ofId);render();return}
+  else if(f==='kind'){const old=ofItem(it.kind),nw=ofItem(t.value);it.kind=nw.kind;if(!it.t||it.t===old.t)it.t=nw.t; // eingegebene Werte behalten
+   if(!+it.price||it.price===old.price)it.price=nw.price;if(!it.unit||it.unit===old.unit)it.unit=nw.unit;if(it.kind==='material'&&it.cost==null)it.cost=0;save('o'+ofId);render();return}
   else it[f]=t.value;
   const lt=document.getElementById('lt'+t.dataset.oi);if(lt)lt.textContent=eur2(JPOffer.lineTotal(it))}
- updTotals();pend['o'+ofId]=1;later('of',()=>save('o'+ofId)); // pend sofort: ein Snapshot darf das Getippte nicht überschreiben
+ const id=ofId;updTotals();pend['o'+id]=1;later('of'+id,()=>save('o'+id)); // id festhalten (Ansicht kann wechseln), pend sofort gegen Snapshots
 }
 function ofSumHtml(o){const r=JPOffer.totals(o);
  return `<span>Netto <b class="dot">${esc(eur2(r.netAfter))}</b></span>${o.tax?`<span>MwSt ${o.tax} % <b class="dot">${esc(eur2(r.tax))}</b></span>`:''}<span>Gesamt <b class="dot">${esc(eur2(r.gross))}</b></span>`}
@@ -1091,7 +1096,7 @@ function rOfEditor(o){
    <div class="row"><input data-oi="${i}" data-f="qty" inputmode="decimal" value="${esc(qty(it.qty))}" aria-label="Menge"><select data-oi="${i}" data-f="unit" aria-label="Einheit">${OF_UNITS.map(u=>`<option${u===it.unit?' selected':''}>${u}</option>`).join('')}</select>${it.kind==='material'?`<input data-oi="${i}" data-f="cost" inputmode="decimal" value="${+it.cost?esc(dec(it.cost)):''}" placeholder="Einkauf €" aria-label="Einkaufspreis">`:''}<input data-oi="${i}" data-f="price" inputmode="decimal" value="${esc(dec(it.price||0))}" aria-label="Einzelpreis netto"></div>
    <div class="row" style="align-items:center"><b class="dot" id="lt${i}">${esc(eur2(JPOffer.lineTotal(it)))}</b><button class="chip" data-a="ofToKat" data-k="${i}" style="flex:none">In Katalog</button><button class="ib" data-a="ofRm" data-k="${i}" aria-label="Position entfernen">${ic('x')}</button></div></div>`).join('')||'<p class="mut">Noch keine Positionen.</p>'}
   <div class="cats" style="margin:10px 0"><button class="chip" data-a="ofKat">${ic('list')}Aus Katalog</button><button class="chip" data-a="ofAdd" data-k="labor">${ic('plus')}Lohn</button><button class="chip" data-a="ofAdd" data-k="material">${ic('plus')}Material</button><button class="chip" data-a="ofAdd" data-k="travel">${ic('plus')}Anfahrt</button><button class="chip" data-a="ofAdd" data-k="other">${ic('plus')}Position</button></div>
-  ${ofKatOpen?`<div class="picker">${(KAT?.items||[]).filter(x=>x.t).map((x,i)=>`<button class="chip" data-a="ofPick" data-k="${i}">${esc(x.t)} · ${esc(eur2(+x.price||0))}</button>`).join('')||'<span class="mut">Der Katalog ist leer. Leg Leistungen in der Liste an.</span>'}</div>`:''}
+  ${ofKatOpen?`<div class="picker">${(KAT?.items||[]).map((x,i)=>x.t?`<button class="chip" data-a="ofPick" data-k="${i}">${esc(x.t)} · ${esc(eur2(+x.price||0))}</button>`:'').join('')||'<span class="mut">Der Katalog ist leer. Leg Leistungen in der Liste an.</span>'}</div>`:''}
   <div class="two"><label class="f">Rabatt %<input data-of="discount" inputmode="decimal" value="${+o.discount?esc(dec(o.discount)):''}" placeholder="0"></label>
    <label class="f">Steuer<select data-of="tax">${[[19,'19 % MwSt'],[7,'7 % MwSt'],[0,'§ 19 UStG (keine MwSt)']].map(([v,l])=>`<option value="${v}"${+o.tax===v?' selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">Gültig bis<input type="date" data-of="valid" value="${esc(o.valid||'')}"></label>
