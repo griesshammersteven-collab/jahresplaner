@@ -86,6 +86,16 @@ Deno.test('kaputte Daten werfen nicht', () => {
   assertEquals(reminder(w('supps', { items: null }), ctx()), null);
   assertEquals(body(reminder(w('water', { goalL: 2, items: { x: 1 } }), ctx({ day: { wml: 2000 } }))), null);
 });
+Deno.test('Handwerk: Nachfassen nur mit Anzahl, Stunden', () => {
+  const of = [{ status: 'sent', follow: SAT, customer: { name: 'Müller' } }, { status: 'sent', follow: SAT, customer: { name: 'Schmidt' } },
+    { status: 'won', follow: SAT }, { status: 'sent', follow: '2999-01-01' }];
+  const r = reminder(w('offers', {}), ctx({ offers: of } as any));
+  assertEquals(body(r), 'Noch 2 Angebote heute nachfassen.');
+  assertEquals(r?.title, 'Angebote & Nachfassen');
+  assertEquals(body(reminder(w('offers', {}), ctx({ offers: [of[0]] } as any))), 'Noch 1 Angebot heute nachfassen.');
+  assertEquals(reminder(w('offers', {}), ctx({ offers: [] } as any)), null);
+  assertEquals(body(reminder(w('hours', { goal: 40 }), ctx({ day: { c: { hours: 5.5 } } }))), 'Noch 2,5 von 8 Stunden.');
+});
 Deno.test('Vertrieb: Rest bis Tagesziel, nichts bei erreicht', () => {
   const units: Record<string, string> = { calls: 'Anrufen', appts: 'Terminen', deals: 'Abschlüssen', refs: 'Empfehlungen' };
   const titles: Record<string, string> = { calls: 'Anrufe', appts: 'Termine', deals: 'Abschlüsse', refs: 'Empfehlungen' };

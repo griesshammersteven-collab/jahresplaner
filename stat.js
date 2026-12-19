@@ -45,13 +45,23 @@
   }
 
   /* Firmen-Modus: Aktivität fürs Team. Nur Zählwerte, nie Beträge oder Sparten. */
-  const FIRM = ['calls', 'appts', 'deals', 'refs'];
-  function firmStatOf(widgets, D, k) {
-    const out = {}, d = (D || {})[k] || {};
+  const FIRM = ['calls', 'appts', 'deals', 'refs', 'hours', 'offers', 'orders'];
+  /* Handwerk: Stunden (Tagesziel = Wochenziel / 5), verschickte Angebote und gewonnene Aufträge des Tages.
+     ponytail: countByDay ist eine Kopie aus offer.js, bei Änderungen dort nachziehen. */
+  const countByDay = (offers, k) => ({ offers: (offers || []).filter((o) => o?.sent === k && o.status !== 'draft').length,
+    orders: (offers || []).filter((o) => o?.status === 'won' && o.decided === k).length });
+  function firmStatOf(widgets, D, k, offers) {
+    const out = {}, d = (D || {})[k] || {}, cnt = countByDay(offers, k);
     for (const w of widgets || []) {
-      if (!w || w.m !== 'f' || w.on === false || !FIRM.includes(w.type) || out[w.type]) continue;
-      const n = +(d.c?.[w.id]) || 0, g = w.cfg?.goal || 1;
-      out[w.type] = { n, p: clamp(n / g), t: `${n} von ${g}`, g };
+      if (!w || w.m !== 'f' || w.on === false || out[w.type]) continue;
+      if (['calls', 'appts', 'deals', 'refs'].includes(w.type)) {
+        const n = +(d.c?.[w.id]) || 0, g = w.cfg?.goal || 1;
+        out[w.type] = { n, p: clamp(n / g), t: `${n} von ${g}`, g };
+      } else if (w.type === 'hours') {
+        const n = +(d.c?.[w.id]) || 0, g = +((w.cfg?.goal || 40) / 5).toFixed(2);
+        out.hours = { n, p: clamp(n / g), t: `${dec(n)} von ${dec(g)} h`, g };
+      } else if (w.type === 'offers') out.offers = { n: cnt.offers, p: clamp(cnt.offers), t: `${cnt.offers}`, g: 1 };
+      else if (w.type === 'revenue') out.orders = { n: cnt.orders, p: clamp(cnt.orders), t: `${cnt.orders}`, g: 1 };
     }
     return out;
   }

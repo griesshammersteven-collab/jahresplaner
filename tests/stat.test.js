@@ -52,7 +52,7 @@ t('ohne Tagesdaten', () => {
   const s = statOf([w('water', { goalL: 2 })], {}, '2026-12-17');
   assert.deepStrictEqual(s.water, { p: 0, t: '0 von 2 l' });
 });
-t('firm_typen', () => assert.deepStrictEqual(FIRM, ['calls', 'appts', 'deals', 'refs']));
+t('firm_typen', () => assert.deepStrictEqual(FIRM, ['calls', 'appts', 'deals', 'refs', 'hours', 'offers', 'orders']));
 t('firmStatOf_calls', () => {
   const s = firmStatOf([w('calls', { goal: 20 }, { m: 'f', share: undefined })], { '2027-01-04': { c: { calls: 14 } } }, '2027-01-04');
   assert.deepStrictEqual(s.calls, { n: 14, p: 0.7, t: '14 von 20', g: 20 });
@@ -72,4 +72,18 @@ t('weekOf', () => {
     e: { uid: 'u', date: '2027-01-03', w: { appts: { n: 9 } } } };
   assert.deepStrictEqual(weekOf(st, 'u', 'appts', '2027-01-06', 4), { n: 15, p: 0.75 });
 });
+t('handwerk_stunden', () => {
+  const s = firmStatOf([w('hours', { goal: 40 }, { m: 'f' })], { '2027-01-04': { c: { hours: 6.5 } } }, '2027-01-04');
+  assert.deepStrictEqual(s.hours, { n: 6.5, p: 6.5 / 8, t: '6,5 von 8 h', g: 8 });
+});
+t('handwerk_angebote_ohne_kundendaten', () => {
+  const of = [{ id: 'x', status: 'won', sent: '2027-01-04', decided: '2027-01-04', customer: { name: 'Müller' }, items: [{ t: 'Steckdose', qty: 1, price: 500 }] }];
+  const ws = [w('offers', {}, { m: 'f' }), w('revenue', { goal: 5000 }, { m: 'f' })];
+  const s = firmStatOf(ws, {}, '2027-01-04', of), j = JSON.stringify(s);
+  assert.strictEqual(s.offers.n, 1); assert.strictEqual(s.orders.n, 1);
+  for (const x of ['Müller', '500', 'Steckdose', '5000']) assert.ok(!j.includes(x), x + ' in ' + j);
+  const s2 = firmStatOf(ws, {}, '2027-01-04', [{ ...of[0], status: 'draft', sent: null, decided: null }]);
+  assert.strictEqual(s2.offers.n, 0); assert.strictEqual(s2.orders.n, 0);
+});
+t('handwerk_ohne_widget_keine_zahlen', () => assert.deepStrictEqual(firmStatOf([], {}, '2027-01-04', [{ status: 'sent', sent: '2027-01-04' }]), {}));
 console.log(n + ' Tests ok');
