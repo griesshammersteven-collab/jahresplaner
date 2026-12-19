@@ -7,7 +7,7 @@ const MOCK = fs.readFileSync(path.join(__dirname, 'mock-supabase.js'), 'utf8');
 const BASE = process.env.BASE || 'http://127.0.0.1:8787/';
 
 // ---------- Node-seitiger Fake-Server mit RLS-Logik ----------
-const DB = { users: {}, sess: {}, hh: {}, mem: {}, ud: {}, hd: {}, ps: {} };
+const DB = { users: {}, sess: {}, hh: {}, mem: {}, tm: {}, ud: {}, hd: {}, ps: {} }; // mem: Haushalt, tm: Firma (kind firm)
 let n = 0; const id = () => 'u' + (++n).toString().padStart(4, '0') + '-0000-0000-0000-000000000000';
 const pages = [];
 const memberOf = (uid) => DB.mem[uid] || null;
@@ -51,11 +51,25 @@ async function handle(src, op, a) {
     }
     if (name === 'jp_join_household') {
       if (memberOf(uid)) return { data: null, error: { message: 'already_member' } };
-      const h = Object.values(DB.hh).find((x) => x.join_code === String(args.p_code).trim().toUpperCase());
+      const h = Object.values(DB.hh).find((x) => x.kind !== 'firm' && x.join_code === String(args.p_code).trim().toUpperCase());
       if (!h) return { data: null, error: { message: 'bad_code' } };
       DB.mem[uid] = h.id; return { data: my(), error: null };
     }
     if (name === 'jp_stat_drop') { let n = 0; for (const r of Object.values(DB.hd)) if (r.coll === 'stat' && r.data?.uid === uid && r.data.w?.[args.p_type]) { delete r.data.w[args.p_type]; n++; rt(src.page, { table: 'jp_hh_docs', new: r }); } return { data: n, error: null }; }
+    const myT = () => { const h = DB.tm[uid]; return h ? [{ ...DB.hh[h], members: Object.values(DB.tm).filter((x) => x === h).length }] : []; };
+    if (name === 'jp_my_team') return { data: myT(), error: null };
+    if (name === 'jp_create_team') {
+      if (DB.tm[uid]) return { data: null, error: { message: 'already_member' } };
+      const h = 'f' + (++n), code = 'FI12-RM34-' + (1000 + n);
+      DB.hh[h] = { id: h, name: args.p_name, join_code: code, kind: 'firm' }; DB.tm[uid] = h; return { data: myT(), error: null };
+    }
+    if (name === 'jp_join_team') {
+      if (DB.tm[uid]) return { data: null, error: { message: 'already_member' } };
+      const h = Object.values(DB.hh).find((x) => x.kind === 'firm' && x.join_code === String(args.p_code).trim().toUpperCase());
+      if (!h) return { data: null, error: { message: 'bad_code' } };
+      DB.tm[uid] = h.id; return { data: myT(), error: null };
+    }
+    if (name === 'jp_leave_team') { delete DB.tm[uid]; return { data: null, error: null }; }
     if (name === 'jp_new_join_code') { const h = memberOf(uid); DB.hh[h].join_code = 'NEW0-CODE-' + (++n); return { data: DB.hh[h].join_code, error: null }; }
     return { data: null, error: { message: 'unknown rpc ' + name } };
   }
@@ -73,7 +87,7 @@ async function handle(src, op, a) {
     if (t === 'jp_hh_docs') {
       const h = memberOf(uid), scoped = a.filters.find(([c]) => c === 'household_id');
       const target = a.op === 'upsert' ? a.row.household_id : scoped?.[2];
-      if (!h || target !== h) { stats.denied++; return a.op === 'select' ? { data: [], error: null } : { error: { code: '42501', message: 'rls' } }; }
+      if (!target || (target !== h && target !== DB.tm[uid])) { stats.denied++; return a.op === 'select' ? { data: [], error: null } : { error: { code: '42501', message: 'rls' } }; }
       if (a.op === 'select') return { data: Object.values(DB.hd).filter((r) => pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
       if (a.op === 'upsert') { if (a.row.coll === 'stat') stats.statWrites++; const r = { ...a.row, updated_by: uid }; DB.hd[[r.household_id, r.coll, r.id].join('/')] = r; rt(src.page, { table: t, new: r }); return { error: null }; }
       if (a.op === 'delete') { for (const k in DB.hd) if (pass(DB.hd[k], a.filters)) { const old = DB.hd[k]; delete DB.hd[k]; rt(src.page, { table: t, old }); } return { error: null }; }
@@ -106,6 +120,7 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
 (async () => {
   const browser = await chromium.launch();
   const A = await mkPage(browser, 'steven'), B = await mkPage(browser, 'frau');
+  let C = { errs: [] };
 
   // --- Steven: Login-Gate, Konto, Haushalt ---
   await A.page.goto(BASE);
@@ -321,6 +336,66 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.goto(BASE + '#w=supps'); await wait(1500);
   ok(await A.page.evaluate(() => { const r = document.querySelector('.card[data-w="supps"]')?.getBoundingClientRect(); return location.hash === '#heute' && r && r.top < innerHeight && r.bottom > 0; }), 'Push-Tipp beim Kaltstart: Supplements im Bild');
 
+  // --- Firmen-Modus: Vertrieb & Beratung ---
+  const sA = DB.sess.steven, dA = () => Object.values(DB.ud).filter((r) => r.user_id === sA && /^d\d/.test(r.id)).map((r) => r.data);
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  await A.page.click('[data-a=look]'); await wait(200);
+  await A.page.check('#firmOn'); await wait(600);
+  await A.page.click('[data-a=lookClose]'); await wait(300);
+  ok(await A.page.isVisible('#modeSw'), 'Firmen-Modus an: Umschalter Privat/Firma sichtbar');
+  const wIds = () => A.page.$$eval('#tgrid .card[data-w]', (l) => l.map((e) => e.dataset.w));
+  const idsF = await wIds();
+  ok(['calls', 'appts', 'deals', 'refs'].every((x) => idsF.includes(x)) && !idsF.includes('water'), 'Firma: 4 Vertriebs-Widgets, kein Wasser (' + idsF + ')');
+  await A.page.click('.card[data-w=calls] [data-a=cnt][data-d="1"]'); await A.page.click('#modeSw [data-k=p]'); await wait(200);
+  const idsP = await wIds();
+  ok(idsP.includes('water') && !idsP.includes('calls'), 'Privat: keine Vertriebs-Widgets (' + idsP + ')');
+  await A.page.click('#modeSw [data-k=f]'); await wait(900);
+  ok((await A.page.textContent('.card[data-w=calls] .big')).trim().startsWith('1'), 'Anrufe +1, sofort umgeschaltet: Wert 1 bleibt');
+  ok(dA().some((d) => d.c?.calls === 1), 'Anruf im Tagesdoc gespeichert');
+  await A.page.click('[data-a=dPlus][data-k=deals]'); await wait(150);
+  await A.page.fill('#dealAmt', '500'); await A.page.click('[data-a=dSp][data-k=av]'); await A.page.click('[data-a=dSave]'); await wait(900);
+  ok(dA().some((d) => d.c?.deals === 1 && d.deals?.[0]?.a === 500 && d.deals[0].s === 'av'), 'Abschluss mit 500 € Altersvorsorge gespeichert');
+  ok(await A.page.isHidden('nav a[data-v=budget]') && await A.page.isVisible('nav a[data-v=prov]'), 'Navigation: Provision statt Budget');
+  await A.page.evaluate(() => { location.hash = 'prov'; }); await wait(300);
+  ok((await A.page.textContent('#prHero')).includes('500') && (await A.page.textContent('#prSp')).includes('Altersvorsorge'), 'Provision zeigt 500 € in Altersvorsorge');
+  await A.page.screenshot({ path: OUT + 'f1_provision.png' });
+  await A.page.click('[data-a=pdRm]'); await wait(100);
+  ok((await A.page.textContent('#prList')).includes('Wirklich löschen?'), 'Provision löschen: erst Rückfrage');
+  await A.page.click('[data-a=pdRm]'); await wait(900);
+  ok(dA().some((d) => d.c?.deals === 0 && d.deals?.length === 0), 'Gelöscht: Abschluss-Zähler wieder 0');
+  // Firma anlegen, Kollege tritt bei
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(200);
+  await A.page.click('[data-a=look]'); await wait(200);
+  await A.page.fill('#tName', 'Vertrieb Süd'); await A.page.click('#tCreate'); await wait(600);
+  const fId = DB.tm[sA], fCode = fId && DB.hh[fId].join_code;
+  ok(!!fId && DB.mem[sA] && DB.mem[sA] !== fId, 'Firma angelegt, Haushalt bleibt (' + fCode + ')');
+  await A.page.click('[data-a=lookClose]');
+  C = await mkPage(browser, 'kollege');
+  await C.page.goto(BASE); await C.page.waitForSelector('#gLogin:not([hidden])');
+  await C.page.fill('#gMail', 'tom@example.com'); await C.page.fill('#gPass', 'geheim1234');
+  await C.page.click('#gLogin [data-m=signup]'); await C.page.waitForSelector('#gHH:not([hidden])');
+  await C.page.fill('#gHName', 'WG'); await C.page.click('#gHH [data-m=create]'); await C.page.waitForSelector('#look[open]');
+  await C.page.fill('#nameIn', 'Tom'); await wait(600);
+  await C.page.check('#firmOn'); await wait(300);
+  await C.page.fill('#tCode', fCode.toLowerCase()); await C.page.click('#tJoin'); await wait(700);
+  ok(DB.tm[DB.sess.kollege] === fId, 'Kollege ist per Code (Kleinbuchstaben) in der Firma');
+  await C.page.click('[data-a=lookClose]'); await wait(300);
+  for (let i = 0; i < 3; i++) { await C.page.click('.card[data-w=calls] [data-a=cnt][data-d="1"]'); await wait(80); }
+  await wait(2500);
+  const rk = (await A.page.$$eval('.rank .rk', (l) => l.map((e) => e.querySelector('span').textContent + ' ' + e.querySelectorAll('b')[1].textContent))).join(' | ');
+  ok(/Tom 3/.test(rk) && /Du 1/.test(rk) && rk.indexOf('Tom') < rk.indexOf('Du'), 'Rangliste Anrufe: Tom 3 vor Du 1 (' + rk + ')');
+  const fDocs = Object.values(DB.hd).filter((r) => r.household_id === fId), fj = JSON.stringify(fDocs);
+  ok(fDocs.length >= 2 && !fj.includes('500') && !fj.includes('"a":') && !fj.includes('Altersvorsorge'), 'Firmen-Docs ohne Beträge oder Sparten (' + fDocs.length + ' Docs)');
+  const hStat = Object.values(DB.hd).filter((r) => r.household_id === DB.mem[sA] && r.coll === 'stat');
+  ok(!hStat.some((r) => ['calls', 'appts', 'deals', 'refs'].some((k) => r.data.w?.[k])), 'Haushalts-Vergleich enthält keine Firmenzahlen');
+  await C.page.click('[data-a=tgK][data-k=appts]'); await wait(200);
+  await C.page.fill('#tGoal', '20'); await C.page.press('#tGoal', 'Tab'); await wait(1500);
+  ok(/\/ 20 Termine/.test((await A.page.textContent('#tgrid')).replace(/\s+/g, ' ')), 'Team-Wochenziel vom Kollegen (20 Termine) bei Steven live');
+  await A.page.screenshot({ path: OUT + 'f2_team.png' });
+  await B.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  ok(!(await B.page.$('.card[data-w=calls]')) && await B.page.isHidden('#modeSw'), 'Lisa sieht nichts vom Firmen-Modus');
+  await A.page.click('#modeSw [data-k=p]'); await wait(200);
+
   // --- Reload: bleibt angemeldet, Daten da ---
   await A.page.reload(); await wait(800);
   ok(await A.page.isHidden('#gate'), 'Nach Reload weiter angemeldet');
@@ -345,7 +420,7 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.setViewportSize({ width: 1280, height: 860 }); await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(400);
   await A.page.screenshot({ path: OUT + 'a6_desktop.png' });
 
-  const errs = [...A.errs, ...B.errs];
+  const errs = [...A.errs, ...B.errs, ...C.errs];
   ok(errs.length === 0, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await browser.close();
 })().catch((e) => { console.error('ABBRUCH', e); process.exit(1); });

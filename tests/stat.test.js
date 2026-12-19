@@ -55,7 +55,7 @@ t('ohne Tagesdaten', () => {
 t('firm_typen', () => assert.deepStrictEqual(FIRM, ['calls', 'appts', 'deals', 'refs']));
 t('firmStatOf_calls', () => {
   const s = firmStatOf([w('calls', { goal: 20 }, { m: 'f', share: undefined })], { '2027-01-04': { c: { calls: 14 } } }, '2027-01-04');
-  assert.deepStrictEqual(s.calls, { n: 14, p: 0.7, t: '14 von 20' });
+  assert.deepStrictEqual(s.calls, { n: 14, p: 0.7, t: '14 von 20', g: 20 });
 });
 t('firmStatOf_keine_betraege', () => {
   const D = { '2027-01-04': { c: { deals: 1 }, deals: [{ a: 543, s: 'av', ts: 1 }] } };

@@ -51,7 +51,7 @@
     for (const w of widgets || []) {
       if (!w || w.m !== 'f' || w.on === false || !FIRM.includes(w.type) || out[w.type]) continue;
       const n = +(d.c?.[w.id]) || 0, g = w.cfg?.goal || 1;
-      out[w.type] = { n, p: clamp(n / g), t: `${n} von ${g}` };
+      out[w.type] = { n, p: clamp(n / g), t: `${n} von ${g}`, g };
     }
     return out;
   }

@@ -24,6 +24,7 @@
  <div class="brand"><span class="mark">J</span>Jahresplaner</div>
  <a href="#heute" data-v="heute"><i data-i="sun"></i>Heute</a>
  <a href="#budget" data-v="budget"><i data-i="wallet"></i>Budget</a>
+ <a href="#prov" data-v="prov" hidden><i data-i="euro"></i>Provision</a>
  <a href="#challenges" data-v="challenges"><i data-i="trophy"></i>Challenges</a>
  <a href="#jahr" data-v="jahr"><i data-i="grid"></i>Jahr</a>
  <a href="#sport" data-v="sport"><i data-i="dumbbell"></i>Sport</a>
@@ -31,7 +32,7 @@
 </nav>
 <main>
 <header class="top">
- <div class="hello"><h1 id="hi">Hallo</h1></div>
+ <div class="hello"><h1 id="hi">Hallo</h1><div class="seg" id="modeSw" role="group" aria-label="Modus" hidden><button type="button" data-a="mode" data-k="p">Privat</button><button type="button" data-a="mode" data-k="f">Firma</button></div></div>
  <div class="pager"><button class="ib" data-a="prev" aria-label="Vorheriger Tag"><i data-i="left"></i></button><b id="date"></b><button class="ib" data-a="next" aria-label="Nächster Tag"><i data-i="right"></i></button><button class="chip" id="todayBtn" data-a="today" hidden>Heute</button></div>
  <div class="ring" title="Tages-Score"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" style="stroke:var(--soft)" stroke-width="6"/><circle id="ringArc" cx="32" cy="32" r="27" fill="none" style="stroke:var(--acc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"/></svg><b class="dot" id="ringVal">0</b><small>Score</small></div>
  <button class="ib" data-a="look" aria-label="Design und Profil"><i data-i="gear"></i></button>
@@ -106,6 +107,18 @@
 </div>
 </section>
 
+<section class="sec" id="v-prov">
+<div class="pager" style="margin:-6px 0 14px"><button class="ib" data-a="mprev" aria-label="Vorheriger Monat"><i data-i="left"></i></button><b id="pMonth" style="font-size:20px"></b><button class="ib" data-a="mnext" aria-label="Nächster Monat"><i data-i="right"></i></button></div>
+<div class="grid">
+ <div class="card wide"><h2><i data-i="euro"></i>Provision diesen Monat<span class="pill" id="prPill"></span></h2><div id="prHero"></div>
+  <p class="note"><b>Nur für dich:</b> Beträge und Sparten sieht niemand aus deiner Firma. Im Team zählen nur Anrufe, Termine, Abschlüsse und Empfehlungen.</p></div>
+ <div class="card"><h2><i data-i="chart"></i>Nach Sparte</h2><div id="prSp"></div></div>
+ <div class="card"><h2><i data-i="target"></i>Quoten der letzten 30 Tage</h2><div id="prQ"></div></div>
+ <div class="card wide"><h2><i data-i="list"></i>Abschlüsse<span class="mut" id="prCount" style="margin-left:auto;font-size:14px"></span></h2><div id="prList"></div></div>
+ <div class="card wide"><h2><i data-i="gear"></i>Monatsziel und Sparten</h2><div id="prCfg"></div></div>
+</div>
+</section>
+
 <section class="sec" id="v-sport"><div class="grid" id="spBody"></div></section>
 
 <dialog id="sportDlg" class="player"><div id="spPlayer"></div></dialog>
@@ -132,6 +145,8 @@
  <p class="note">Als App aufs Handy: iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“, Android in Chrome Menü → „App installieren“.</p>
  <div class="f" style="margin-top:16px">Haushalt &amp; Konto</div>
  <div id="hhBox"></div>
+ <div class="f" style="margin-top:16px">Firma</div>
+ <div id="firmBox"></div>
  <div id="pushBox"></div>
  <p class="note" id="sync2"></p>
  <button class="btn" style="width:100%;margin-top:8px" data-a="lookClose">Fertig</button>
@@ -184,6 +199,7 @@
 <script src="store.js"></script>
 <script src="stat.js"></script>
 <script src="sport.js"></script>
+<script src="firm.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

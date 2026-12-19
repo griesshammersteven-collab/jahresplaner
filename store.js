@@ -8,7 +8,8 @@
   'use strict';
   const UT = 'jp_user_docs', HT = 'jp_hh_docs';
 
-  function makeDb(sb, uid, hh) {
+  // opts.userDocs === false: nur die Haushalts-/Firmen-Docs hören (zweite Instanz für die Firma)
+  function makeDb(sb, uid, hh, opts = {}) {
     const subs = new Set();
     let chan = null, poll = null, timer = null;
     const dirty = new Set();
@@ -57,12 +58,12 @@
 
     function ensureLive() {
       if (chan) return;
-      chan = sb.channel('jp-' + uid)
+      chan = sb.channel('jp-' + uid + '-' + hh)
         .on('postgres_changes', { event: '*', schema: 'public', table: HT, filter: 'household_id=eq.' + hh },
-          (p) => refresh(HT, (p.new && p.new.coll) || (p.old && p.old.coll)))
-        .on('postgres_changes', { event: '*', schema: 'public', table: UT, filter: 'user_id=eq.' + uid },
-          () => refresh(UT))
-        .subscribe((st) => { if (st === 'SUBSCRIBED') refresh(); });
+          (p) => refresh(HT, (p.new && p.new.coll) || (p.old && p.old.coll)));
+      if (opts.userDocs !== false) chan = chan.on('postgres_changes', { event: '*', schema: 'public', table: UT, filter: 'user_id=eq.' + uid },
+          () => refresh(UT));
+      chan = chan.subscribe((st) => { if (st === 'SUBSCRIBED') refresh(); });
       poll = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
       document.addEventListener('visibilitychange', onVis);
       addEventListener('online', onVis);
