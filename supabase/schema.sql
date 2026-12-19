@@ -175,3 +175,37 @@ do $$ begin
   begin alter publication supabase_realtime add table public.jp_hh_docs;  exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.jp_user_docs; exception when duplicate_object then null; end;
 end $$;
+
+-- 6) Push-Erinnerungen ---------------------------------------------------------
+-- Geräte, die Push bekommen (pro Person beliebig viele). Die Edge Function jp-remind liest sie mit dem Service-Key.
+create table if not exists public.jp_push_subs (
+  endpoint   text primary key check (endpoint ~ '^https://' and length(endpoint) < 1000),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  p256dh     text not null check (length(p256dh) < 200),
+  auth       text not null check (length(auth) < 100),
+  ua         text check (length(ua) < 200),
+  created_at timestamptz not null default now()
+);
+create index if not exists jp_push_subs_user on public.jp_push_subs (user_id);
+
+-- Schon verschickte Erinnerungen (verhindert Doppelte). Nur der Server schreibt hier.
+create table if not exists public.jp_push_sent (
+  user_id   uuid not null references auth.users(id) on delete cascade,
+  widget_id text not null,
+  day       date not null,
+  primary key (user_id, widget_id, day)
+);
+
+alter table public.jp_push_subs enable row level security;
+alter table public.jp_push_sent enable row level security;
+
+drop policy if exists jp_push_subs_own on public.jp_push_subs;
+create policy jp_push_subs_own on public.jp_push_subs for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on public.jp_push_subs, public.jp_push_sent from anon, authenticated;
+grant select, insert, update, delete on public.jp_push_subs to authenticated;
+
+-- Zeitplan: pg_cron ruft alle 5 Minuten die Edge Function (Job siehe Abschnitt 7).
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
