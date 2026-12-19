@@ -209,3 +209,13 @@ grant select, insert, update, delete on public.jp_push_subs to authenticated;
 -- Zeitplan: pg_cron ruft alle 5 Minuten die Edge Function (Job siehe Abschnitt 7).
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
+
+-- Schlüssel für jp-remind liegen im Vault (Namen jp_vapid_public, jp_vapid_private, jp_cron_secret),
+-- angelegt per vault.create_secret(...), Werte NICHT im Repo. Nur der Service-Key darf sie lesen.
+create or replace function public.jp_push_config()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(name, decrypted_secret), '{}'::jsonb)
+  from vault.decrypted_secrets where name in ('jp_vapid_public', 'jp_vapid_private', 'jp_cron_secret');
+$$;
+revoke all on function public.jp_push_config() from public, anon, authenticated;
+grant execute on function public.jp_push_config() to service_role;

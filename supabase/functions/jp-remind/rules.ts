@@ -80,3 +80,15 @@ export function due(remind: string | undefined, nowMin: number, windowMin = 10):
   const [h, m] = remind.split(':').map(Number), t = h * 60 + m;
   return nowMin - windowMin < t && t <= nowMin;
 }
+
+/** Nur Widgets senden, deren Zeile in jp_push_sent bei diesem Lauf neu angelegt wurde. */
+export function pickNew(dueIds: string[], inserted: string[]): string[] {
+  const s = new Set(inserted);
+  return dueIds.filter((id) => s.has(id));
+}
+
+/** Tage von Montag bis heute (YYYY-MM-DD), für das Wochenziel der Gewohnheit. */
+export function weekDays(today: string): string[] {
+  const t = parse(today), n = dow(today);
+  return Array.from({ length: n + 1 }, (_, i) => new Date(t - (n - i) * 864e5).toISOString().slice(0, 10));
+}

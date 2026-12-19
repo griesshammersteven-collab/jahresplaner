@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { DEFAULT_TITLES, due, reminder, type Ctx, type Widget } from './rules.ts';
+import { DEFAULT_TITLES, due, pickNew, reminder, weekDays, type Ctx, type Widget } from './rules.ts';
 
 const SAT = '2026-12-19', MON = '2026-12-14', UID = 'u1';
 const ctx = (p: Partial<Ctx> = {}): Ctx => ({ today: SAT, day: {}, week: {}, chals: [], plogs: [], uid: UID, ...p });
@@ -71,4 +71,12 @@ Deno.test('title: Standardtitel und eigener Titel', () => {
   assertEquals(reminder(w('water', { goalL: 2, items: [] }, { title: '' }), ctx())?.title, DEFAULT_TITLES.water);
   assertEquals(DEFAULT_TITLES.water, 'Wasser & Essen');
   assertEquals(reminder(w('water', { goalL: 2, items: [] }, { title: 'Trinken' }), ctx())?.title, 'Trinken');
+});
+Deno.test('dedupe: nur neu eingetragene Widgets senden', () => {
+  assertEquals(pickNew(['a', 'b'], ['b']), ['b']);
+  assertEquals(pickNew(['a'], []), []);
+});
+Deno.test('weekDays: Montag bis heute', () => {
+  assertEquals(weekDays('2026-12-19'), ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']);
+  assertEquals(weekDays('2026-12-14'), ['2026-12-14']);
 });
