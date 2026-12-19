@@ -18,8 +18,17 @@ create table if not exists public.jp_members (
   joined_at    timestamptz not null default now(),
   primary key (household_id, user_id)
 );
--- Eine Person gehört zu genau einem Haushalt
-create unique index if not exists jp_members_one_household on public.jp_members(user_id);
+-- Art: Haushalt ('home') oder Firma ('firm'). Eine Person hat höchstens einen Haushalt und eine Firma.
+alter table public.jp_households add column if not exists kind text not null default 'home';
+alter table public.jp_members    add column if not exists kind text not null default 'home';
+alter table public.jp_households drop constraint if exists jp_households_kind_check;
+alter table public.jp_households add constraint jp_households_kind_check check (kind in ('home','firm'));
+create unique index if not exists jp_households_id_kind on public.jp_households(id, kind);
+alter table public.jp_members drop constraint if exists jp_members_kind_fk;
+alter table public.jp_members add constraint jp_members_kind_fk foreign key (household_id, kind)
+  references public.jp_households(id, kind) on delete cascade on update cascade;
+drop index if exists public.jp_members_one_household;
+create unique index if not exists jp_members_one_per_kind on public.jp_members(user_id, kind);
 
 -- Private Daten pro Person: settings, d<YYYY-MM-DD>, m<YYYY-MM>
 create table if not exists public.jp_user_docs (
@@ -33,7 +42,7 @@ create table if not exists public.jp_user_docs (
 -- Gemeinsame Haushaltsdaten: plan/main, tx/<id>, chal/<id>, plog/<chal>_<user>, stat/<user>_<datum> (Vergleichswerte)
 create table if not exists public.jp_hh_docs (
   household_id uuid not null references public.jp_households(id) on delete cascade,
-  coll         text not null check (coll in ('plan','tx','chal','plog','stat')),
+  coll         text not null check (coll in ('plan','tx','chal','plog','stat','goal')),
   id           text not null check (id ~ '^[A-Za-z0-9_:.-]{1,128}$'),
   data         jsonb not null default '{}'::jsonb check (pg_column_size(data) < 200000),
   updated_by   uuid default auth.uid() references auth.users(id) on delete set null,
@@ -98,69 +107,99 @@ returns text language sql volatile set search_path = '' as $$
   from (select replace(gen_random_uuid()::text, '-', '') as h) s;
 $$;
 
-create or replace function public.jp_create_household(p_name text default 'Zuhause')
+-- Gemeinsame Logik für Haushalt und Firma (intern, nur über die Wrapper unten aufrufbar)
+create or replace function public.jp_g_create(p_kind text, p_name text, p_default text)
 returns table (id uuid, name text, join_code text)
 language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := auth.uid(); v_id uuid; v_code text;
+declare v_uid uuid := auth.uid(); v_id uuid;
 begin
   if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
-  if exists (select 1 from public.jp_members m where m.user_id = v_uid) then
+  if exists (select 1 from public.jp_members m where m.user_id = v_uid and m.kind = p_kind) then
     raise exception 'already_member' using errcode = 'P0001';
   end if;
-  v_code := public.jp_new_code();
-  insert into public.jp_households (name, join_code, created_by)
-    values (coalesce(nullif(trim(p_name), ''), 'Zuhause'), v_code, v_uid) returning jp_households.id into v_id;
-  insert into public.jp_members (household_id, user_id) values (v_id, v_uid);
+  insert into public.jp_households (name, join_code, created_by, kind)
+    values (coalesce(nullif(trim(p_name), ''), p_default), public.jp_new_code(), v_uid, p_kind) returning jp_households.id into v_id;
+  insert into public.jp_members (household_id, user_id, kind) values (v_id, v_uid, p_kind);
   return query select h.id, h.name, h.join_code from public.jp_households h where h.id = v_id;
 end $$;
 
-create or replace function public.jp_join_household(p_code text)
+create or replace function public.jp_g_join(p_kind text, p_code text, p_max int, p_full text)
 returns table (id uuid, name text, join_code text)
 language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := auth.uid(); v_id uuid; v_n int;
 begin
   if v_uid is null then raise exception 'not_authenticated' using errcode = '42501'; end if;
-  if exists (select 1 from public.jp_members m where m.user_id = v_uid) then
+  if exists (select 1 from public.jp_members m where m.user_id = v_uid and m.kind = p_kind) then
     raise exception 'already_member' using errcode = 'P0001';
   end if;
-  select h.id into v_id from public.jp_households h where h.join_code = upper(trim(p_code));
+  select h.id into v_id from public.jp_households h where h.join_code = upper(trim(p_code)) and h.kind = p_kind;
   if v_id is null then
     perform pg_sleep(1); -- bremst Durchprobieren
     raise exception 'bad_code' using errcode = 'P0001';
   end if;
   select count(*) into v_n from public.jp_members m where m.household_id = v_id;
-  if v_n >= 6 then raise exception 'household_full' using errcode = 'P0001'; end if;
-  insert into public.jp_members (household_id, user_id) values (v_id, v_uid);
+  if v_n >= p_max then raise exception '%', p_full using errcode = 'P0001'; end if;
+  insert into public.jp_members (household_id, user_id, kind) values (v_id, v_uid, p_kind);
   return query select h.id, h.name, h.join_code from public.jp_households h where h.id = v_id;
 end $$;
 
-create or replace function public.jp_my_household()
+create or replace function public.jp_g_mine(p_kind text)
 returns table (id uuid, name text, join_code text, members int)
 language sql stable security definer set search_path = '' as $$
   select h.id, h.name, h.join_code, (select count(*)::int from public.jp_members x where x.household_id = h.id)
   from public.jp_households h join public.jp_members m on m.household_id = h.id
-  where m.user_id = (select auth.uid());
+  where m.user_id = (select auth.uid()) and m.kind = p_kind;
 $$;
 
-create or replace function public.jp_new_join_code()
+create or replace function public.jp_g_new_code(p_kind text, p_err text)
 returns text language plpgsql security definer set search_path = '' as $$
 declare v_code text := public.jp_new_code();
 begin
   update public.jp_households h set join_code = v_code
-  where h.id = (select m.household_id from public.jp_members m where m.user_id = auth.uid());
-  if not found then raise exception 'no_household' using errcode = 'P0001'; end if;
+  where h.id = (select m.household_id from public.jp_members m where m.user_id = auth.uid() and m.kind = p_kind);
+  if not found then raise exception '%', p_err using errcode = 'P0001'; end if;
   return v_code;
 end $$;
 
-create or replace function public.jp_leave_household()
+create or replace function public.jp_g_leave(p_kind text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
-  delete from public.jp_members m where m.user_id = auth.uid() returning m.household_id into v_id;
+  delete from public.jp_members m where m.user_id = auth.uid() and m.kind = p_kind returning m.household_id into v_id;
   if v_id is not null and not exists (select 1 from public.jp_members m where m.household_id = v_id) then
     delete from public.jp_households h where h.id = v_id;
   end if;
 end $$;
+
+-- Haushalt (Signaturen unverändert)
+create or replace function public.jp_create_household(p_name text default 'Zuhause')
+returns table (id uuid, name text, join_code text)
+language sql security definer set search_path = '' as $$ select * from public.jp_g_create('home', p_name, 'Zuhause') $$;
+create or replace function public.jp_join_household(p_code text)
+returns table (id uuid, name text, join_code text)
+language sql security definer set search_path = '' as $$ select * from public.jp_g_join('home', p_code, 6, 'household_full') $$;
+create or replace function public.jp_my_household()
+returns table (id uuid, name text, join_code text, members int)
+language sql stable security definer set search_path = '' as $$ select * from public.jp_g_mine('home') $$;
+create or replace function public.jp_new_join_code()
+returns text language sql security definer set search_path = '' as $$ select public.jp_g_new_code('home', 'no_household') $$;
+create or replace function public.jp_leave_household()
+returns void language sql security definer set search_path = '' as $$ select public.jp_g_leave('home') $$;
+
+-- Firma (Vertriebs-Team, max. 20 Personen)
+create or replace function public.jp_create_team(p_name text default 'Firma')
+returns table (id uuid, name text, join_code text)
+language sql security definer set search_path = '' as $$ select * from public.jp_g_create('firm', p_name, 'Firma') $$;
+create or replace function public.jp_join_team(p_code text)
+returns table (id uuid, name text, join_code text)
+language sql security definer set search_path = '' as $$ select * from public.jp_g_join('firm', p_code, 20, 'team_full') $$;
+create or replace function public.jp_my_team()
+returns table (id uuid, name text, join_code text, members int)
+language sql stable security definer set search_path = '' as $$ select * from public.jp_g_mine('firm') $$;
+create or replace function public.jp_new_team_code()
+returns text language sql security definer set search_path = '' as $$ select public.jp_g_new_code('firm', 'no_team') $$;
+create or replace function public.jp_leave_team()
+returns void language sql security definer set search_path = '' as $$ select public.jp_g_leave('firm') $$;
 
 revoke all on function public.jp_is_member(uuid), public.jp_new_code(), public.jp_create_household(text),
   public.jp_join_household(text), public.jp_my_household(), public.jp_new_join_code(), public.jp_leave_household(), public.jp_touch()
@@ -168,6 +207,12 @@ revoke all on function public.jp_is_member(uuid), public.jp_new_code(), public.j
 revoke execute on function public.jp_new_code(), public.jp_touch() from authenticated;
 grant execute on function public.jp_is_member(uuid), public.jp_create_household(text), public.jp_join_household(text),
   public.jp_my_household(), public.jp_new_join_code(), public.jp_leave_household() to authenticated;
+revoke all on function public.jp_g_create(text,text,text), public.jp_g_join(text,text,int,text), public.jp_g_mine(text),
+  public.jp_g_new_code(text,text), public.jp_g_leave(text) from public, anon, authenticated;
+revoke all on function public.jp_create_team(text), public.jp_join_team(text), public.jp_my_team(), public.jp_new_team_code(),
+  public.jp_leave_team() from public, anon;
+grant execute on function public.jp_create_team(text), public.jp_join_team(text), public.jp_my_team(), public.jp_new_team_code(),
+  public.jp_leave_team() to authenticated;
 
 -- 5) Realtime: Änderungen der Partnerin live ins Handy ----------------------
 
@@ -193,13 +238,13 @@ alter table public.jp_push_subs drop constraint if exists jp_push_subs_endpoint_
 alter table public.jp_push_subs add constraint jp_push_subs_endpoint_host check (
   length(endpoint) < 1000 and endpoint ~ '^https://(fcm\.googleapis\.com|web\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)/');
 create or replace function public.jp_push_subs_cap()
-returns trigger language plpgsql set search_path = '' as $
+returns trigger language plpgsql set search_path = '' as $$
 begin
   if (select count(*) from public.jp_push_subs s where s.user_id = new.user_id and s.endpoint <> new.endpoint) >= 5 then
     raise exception 'jp_push_subs: max. 5 Geräte pro Person';
   end if;
   return new;
-end $;
+end $$;
 revoke all on function public.jp_push_subs_cap() from public, anon, authenticated;
 drop trigger if exists jp_push_subs_cap on public.jp_push_subs;
 create trigger jp_push_subs_cap before insert or update on public.jp_push_subs for each row execute function public.jp_push_subs_cap();
@@ -246,7 +291,7 @@ grant execute on function public.jp_push_config() to service_role;
 
 -- 8) Vergleich im Widget: coll 'stat' (bestehende Tabellen bekommen den erweiterten Check auch nachträglich)
 alter table public.jp_hh_docs drop constraint if exists jp_hh_docs_coll_check;
-alter table public.jp_hh_docs add constraint jp_hh_docs_coll_check check (coll in ('plan','tx','chal','plog','stat'));
+alter table public.jp_hh_docs add constraint jp_hh_docs_coll_check check (coll in ('plan','tx','chal','plog','stat','goal'));
 -- Vergleich ausschalten: einen Typ aus allen eigenen Stat-Docs entfernen (alle Jahre, ein Aufruf). RLS gilt (security invoker).
 create or replace function public.jp_stat_drop(p_type text)
 returns integer language sql volatile security invoker set search_path = '' as $$
