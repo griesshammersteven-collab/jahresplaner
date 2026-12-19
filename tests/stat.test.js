@@ -1,6 +1,6 @@
 // node tests/stat.test.js  (prüft die geteilten Vergleichswerte aus stat.js)
 const assert = require('assert');
-const { statOf, COMPARABLE } = require('../stat.js');
+const { statOf, COMPARABLE, FIRM, firmStatOf, weekOf } = require('../stat.js');
 const w = (type, cfg, p = {}) => ({ id: type, type, on: true, share: true, cfg, ...p });
 const r3 = (x) => Math.round(x * 1000) / 1000;
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -51,5 +51,25 @@ t('keine_texte', () => {
 t('ohne Tagesdaten', () => {
   const s = statOf([w('water', { goalL: 2 })], {}, '2026-12-17');
   assert.deepStrictEqual(s.water, { p: 0, t: '0 von 2 l' });
+});
+t('firm_typen', () => assert.deepStrictEqual(FIRM, ['calls', 'appts', 'deals', 'refs']));
+t('firmStatOf_calls', () => {
+  const s = firmStatOf([w('calls', { goal: 20 }, { m: 'f', share: undefined })], { '2027-01-04': { c: { calls: 14 } } }, '2027-01-04');
+  assert.deepStrictEqual(s.calls, { n: 14, p: 0.7, t: '14 von 20' });
+});
+t('firmStatOf_keine_betraege', () => {
+  const D = { '2027-01-04': { c: { deals: 1 }, deals: [{ a: 543, s: 'av', ts: 1 }] } };
+  const s = firmStatOf([w('deals', { goal: 1 }, { m: 'f' }), w('water', { goalL: 2 }, { m: 'f' })], D, '2027-01-04');
+  const j = JSON.stringify(s);
+  assert.ok(!j.includes('543') && !j.includes('av') && !s.water, j);
+  assert.strictEqual(s.deals.n, 1);
+});
+t('firmStatOf_nur_firma', () => assert.deepStrictEqual(firmStatOf([w('calls', { goal: 5 })], {}, '2027-01-04'), {}));
+t('statOf_ignoriert_firma', () => assert.deepStrictEqual(statOf([w('water', { goalL: 2 }, { m: 'f' })], {}, '2027-01-04'), {}));
+t('weekOf', () => {
+  const st = { a: { uid: 'u', date: '2027-01-04', w: { appts: { n: 5 } } }, b: { uid: 'u', date: '2027-01-05', w: { appts: { n: 7 } } },
+    c: { uid: 'u', date: '2027-01-06', w: { appts: { n: 3 } } }, d: { uid: 'x', date: '2027-01-06', w: { appts: { n: 9 } } },
+    e: { uid: 'u', date: '2027-01-03', w: { appts: { n: 9 } } } };
+  assert.deepStrictEqual(weekOf(st, 'u', 'appts', '2027-01-06', 4), { n: 15, p: 0.75 });
 });
 console.log(n + ' Tests ok');

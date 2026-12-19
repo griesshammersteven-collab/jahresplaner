@@ -37,13 +37,32 @@
   function statOf(widgets, D, k) {
     const out = {};
     for (const w of widgets || []) {
-      if (!w || w.share !== true || w.on === false || !COMPARABLE.includes(w.type) || out[w.type]) continue;
+      if (!w || w.m === 'f' || w.share !== true || w.on === false || !COMPARABLE.includes(w.type) || out[w.type]) continue;
       const v = one(w, D || {}, k);
       if (v) out[w.type] = v;
     }
     return out;
   }
 
-  const api = { COMPARABLE, statOf };
+  /* Firmen-Modus: Aktivität fürs Team. Nur Zählwerte, nie Beträge oder Sparten. */
+  const FIRM = ['calls', 'appts', 'deals', 'refs'];
+  function firmStatOf(widgets, D, k) {
+    const out = {}, d = (D || {})[k] || {};
+    for (const w of widgets || []) {
+      if (!w || w.m !== 'f' || w.on === false || !FIRM.includes(w.type) || out[w.type]) continue;
+      const n = +(d.c?.[w.id]) || 0, g = w.cfg?.goal || 1;
+      out[w.type] = { n, p: clamp(n / g), t: `${n} von ${g}` };
+    }
+    return out;
+  }
+  /** Wochensumme (Mo bis So) einer Kennzahl aus Stat-Docs {uid,date,w}; Prozent gegen 5 Arbeitstage. */
+  function weekOf(stats, uid, kpi, k, goal) {
+    const mon = addDays(k, -dow(k)), sun = addDays(mon, 6);
+    let n = 0;
+    for (const x of Object.values(stats || {})) if (x?.uid === uid && x.date >= mon && x.date <= sun) n += +(x.w?.[kpi]?.n) || 0;
+    return { n, p: clamp(n / ((goal || 1) * 5)) };
+  }
+
+  const api = { COMPARABLE, statOf, FIRM, firmStatOf, weekOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.JPStat = api;
 })(typeof window !== 'undefined' ? window : globalThis);
