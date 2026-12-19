@@ -73,6 +73,16 @@ Ersatz statt Lücke: Fällt eine Übung weg, nimmt der Plan eine erlaubte Übung
 - **Sprache/Pieps:** Web Speech API (`de-DE`) und Web Audio, beides ohne Netz; fehlt die Stimme, nur Pieps.
 - **Ton der Texte:** motivierend, kurz, du-Form, keine Gedankenstriche.
 
+## Entscheidungen nach Builder-Check (Claudes Entscheidung, zu prüfen)
+
+- **Plan rückt mit erledigten Einheiten vor, nicht mit dem Kalender.** Woche = (erledigte Einheiten im Zyklus) / Tage pro Woche. Eine Pause (Urlaub, Krankheit) bricht den Plan nicht, es geht dort weiter, wo man aufgehört hat. `settings.sport.done` zählt die Einheiten im Zyklus.
+- **Ein Wochenziel:** Das Setup setzt `perWeek` des Training-Widgets auf die gewählten Tage pro Woche. Wochenkarte, Widget und Vergleich zeigen damit dasselbe Ziel.
+- **Training-Widget:** Beim Setup kommt die Einheit "Hometrainer" in die Einheiten-Liste des Widgets, falls sie fehlt. Fertige Einheit: `gym: true`; steht schon ein Training an dem Tag, bleibt die vorhandene Einheit, die Minuten werden addiert. "Rückgängig" im Widget löscht auch `d.sport`. Zwei Einheiten an einem Tag zählen im Plan doppelt, in der Woche als ein Trainingstag. Ist das Widget ausgeblendet oder gelöscht, wird trotzdem `gym` im Tagesdokument gesetzt.
+- **Wochenkarte zählt Trainingstage (`gym`)**, genau wie Widget und Vergleich; der Verlauf listet nur Einheiten aus dem Sport-Reiter (`d.sport`).
+- **Sicherheitshinweis:** `ack` speichert Datum und die bestätigten Rücken-Angaben. Weichen die aktuellen Angaben ab (auch auf einem anderen Gerät), gilt der Hinweis als nicht bestätigt und muss vor dem nächsten Training neu bestätigt werden.
+- **Zu wenig Übungen nach Ausschlüssen:** Bleiben für ein Ziel weniger als 5 Übungen, baut der Plan mit weniger Abwechslung (Wiederholung erlaubter Übungen) und zeigt im Setup einmal: "Wegen deiner Rücken-Angaben ist die Auswahl kleiner." Kein Ziel wird stillschweigend gestrichen.
+- **Technik:** `#sport` in Routing und Navigation; `sport-data.js` in den Service Worker, `VERSION` hochzählen; Timer im Player über Zeitstempel (nicht über Zählen von Intervallen), damit Hintergrund und Sperrbildschirm die Zeit nicht verfälschen.
+
 ## Dem Builder überlassen
 
 - Genaue Übungsauswahl (ca. 30 Übungen) und Standardwerte im Rahmen oben, Posen-Daten der Strichfigur.
