@@ -1,14 +1,14 @@
-# Vergleich im Widget: Steven und Stephanie
+# Vergleich im Widget: zwei Personen im Haushalt
 
 Stand: 19.12.2026 · Status: Entwurf zur Freigabe
 
 ## Warum
 
-Steven und Stephanie wollen sich gegenseitig motivieren: In einem Widget sehen, wie weit beide heute sind. Stevens Bild: "im Wasserglas links ich, rechts Stephanie".
+Die beiden Nutzer wollen sich gegenseitig motivieren: In einem Widget sehen, wie weit beide heute sind. Bild: "im Wasserglas links ich, rechts die Partnerin".
 
 ## Ziele
 
-- Im Zahnrad jedes vergleichbaren Widgets ein Schalter **"Mit Partnerin/Partner vergleichen"** (Text nutzt den Namen der anderen Person, z.B. "Mit Stephanie vergleichen"). Standard: **aus**.
+- Im Zahnrad jedes vergleichbaren Widgets ein Schalter **"Mit Partnerin/Partner vergleichen"** (Text nutzt den Namen der anderen Person, z.B. "Mit Lisa vergleichen"). Standard: **aus**.
 - Haben **beide** den Schalter beim selben Widget-Typ an, zeigt das Widget unter dem eigenen Inhalt einen Vergleich: **links du, rechts die andere Person**, jeweils Name, Fortschritt in **Prozent vom eigenen Ziel** und der echte Wert klein darunter (z.B. "2,25 von 3 l").
 - Beim Wasser-Widget sind es zwei kleine Gläser nebeneinander (Füllhöhe = Prozent). Bei den anderen Typen zwei Fortschrittsbalken oder Ringe im bestehenden Design.
 - Der Vergleich gilt für den Tag, der gerade angezeigt wird (auch beim Blättern zu früheren Tagen).
@@ -67,8 +67,8 @@ Prozent wird auf 0 bis 100 % begrenzt. Vergleich nach **Widget-Typ**, nicht nach
 
 - Vergleichsblock unten im Widget-Karte, kompakt (Handy zuerst): zwei Spalten, links "Du", rechts der Name der anderen Person.
 - Wasser: zwei kleine Gläser mit Füllstand. Andere Typen: zwei schmale Balken oder Ringe, im Akzent des aktiven Designs; die andere Person in einer zweiten, ruhigeren Farbe.
-- Hat nur die eigene Seite den Schalter an: kleiner Hinweis "Stephanie teilt das noch nicht" (einmal pro Widget, dezent).
-- Barrierefreiheit: Vergleich hat einen Textersatz ("Du 75 %, Stephanie 50 %").
+- Hat nur die eigene Seite den Schalter an: kleiner Hinweis "Lisa teilt das noch nicht" (einmal pro Widget, dezent).
+- Barrierefreiheit: Vergleich hat einen Textersatz ("Du 75 %, Lisa 50 %").
 
 ## Entscheidungen nach Builder-Check (Claudes Entscheidung, von Steven zu prüfen)
 
