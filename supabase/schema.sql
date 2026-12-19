@@ -165,6 +165,7 @@ end $$;
 revoke all on function public.jp_is_member(uuid), public.jp_new_code(), public.jp_create_household(text),
   public.jp_join_household(text), public.jp_my_household(), public.jp_new_join_code(), public.jp_leave_household(), public.jp_touch()
   from public, anon;
+revoke execute on function public.jp_new_code(), public.jp_touch() from authenticated;
 grant execute on function public.jp_is_member(uuid), public.jp_create_household(text), public.jp_join_household(text),
   public.jp_my_household(), public.jp_new_join_code(), public.jp_leave_household() to authenticated;
 
