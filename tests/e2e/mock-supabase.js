@@ -34,6 +34,7 @@
         auth,
         from: (t) => builder(t),
         rpc: (name, args) => call('rpc', { name, args, tab: window.__tab }),
+        functions: { invoke: (name, opts) => call('fn', { name, body: opts && opts.body, tab: window.__tab }) },
         channel(name) {
           const ch = { handlers: [], on(_, f, cb) { ch.handlers.push({ f, cb }); return ch; },
             subscribe(cb) { chans.push(ch); window.__rtChans = chans; setTimeout(() => cb && cb('SUBSCRIBED'), 10); return ch; } };

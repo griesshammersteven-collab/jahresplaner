@@ -437,7 +437,7 @@ function rCfg(){
   <div class="cfg"><label class="f">Titel<input type="text" data-dt="1" value="${esc(w.title)}" placeholder="${esc(T.t)}"></label>${T.f.map(f).join('')}
   ${REMINDABLE.includes(w.type)?`<label class="f">Erinnerung um (leer = keine)<input type="time" step="300" data-dr="1" value="${esc(w.remind||'')}"></label>${pushState()==='on'?'':'<p class="note">Erinnerungen musst du einmal pro Gerät erlauben: Zahnrad oben rechts.</p>'}`:''}
   ${JPStat.COMPARABLE.includes(w.type)?`<label class="tg"><input type="checkbox" data-dsh="1"${w.share?' checked':''}>Mit ${esc(partnerName())} vergleichen</label>`:''}
-  ${T.sc===false?'':`<label class="tg"><input type="checkbox" data-ds="1"${w.score!==false?' checked':''}>Zählt zum Tages-Score</label>`}</div>
+  ${T.sc===false?'':`<label class="tg"><input type="checkbox" data-ds="1"${w.score!==false?' checked':''}>Zählt zum Tages-Score</label>`}${w.type==='cal'?calCfgHtml():''}</div>
   <div class="row" style="margin-top:20px"><button class="btn" data-a="wsave">Speichern</button><button class="btn ghost" data-a="wclose">Abbrechen</button></div>
   ${w._new?'':`<button class="chip" style="margin-top:12px" data-a="${T.add?'wdel':'whideD'}">${T.add?'Widget löschen':'Ausblenden'}</button>`}`;
 }
@@ -464,7 +464,7 @@ function saveCfg(){
 }
 
 /* ---------- Events ---------- */
-function go(k){cur=k;bm=ymOf(k);subTx();render()}
+function go(k){cur=k;bm=ymOf(k);calSel=null;calYm=null;subTx();render()}
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-a]');if(!t||!t.dataset.a)return;
  const a=t.dataset.a,k=t.dataset.k,d=day();
@@ -527,6 +527,11 @@ document.addEventListener('click',e=>{
   case 'calE':{const[src,id]=k.split('|');calOpen({src,id});break}
   case 'calVis':if(calDraft){calRead();calDraft.src=k;calRender()}break;
   case 'calSave':calSave();break;
+  case 'icsAdd':{const u=$('icsUrl').value.trim();if(!/^(https|webcal):\/\//i.test(u)){$('icsUrl').focus();break}S.calSrc=[...(S.calSrc||[]),{id:uid(),name:$('icsName').value.trim()||'Kalender',url:u}];save('settings');rCfg();icsSync(true);break}
+  case 'icsRm':{const s=(S.calSrc||[])[+k];if(s){S.calSrc.splice(+k,1);if(ICS)delete ICS.src[s.id];try{localStorage.setItem(ICSK(),JSON.stringify(ICS))}catch(e){}save('settings');render();rCfg()}break}
+  case 'icsSync':icsSync(true);break;
+  case 'feedShow':feedShow(false);break;
+  case 'feedNew':if(confirm('Neuen Abo-Link erzeugen? Der alte funktioniert dann nicht mehr, auch nicht auf anderen Geräten.'))feedShow(true);break;
   case 'calClose':$('calDlg').close();break;
   case 'calDel':if(armDel!=='cal'){armDel='cal';calRead();calRender();setTimeout(()=>{if(armDel==='cal'){armDel=null;if($('calDlg').open){calRead();calRender()}}},4000);break}armDel=null;calDelete();break;
   case 'mode':localStorage.setItem('jp-mode',k);editMode=false;dealOpen=null;render();window.scrollTo(0,0);break;
@@ -764,6 +769,7 @@ async function enter(user){
  if(!db||db.hh!==h.id)connect(user.id,h.id);
  render();
  loadTeam();
+ icsSync();
 }
 addEventListener('online',()=>{if(me&&sb)loadTeam()}); // Firma nachladen, wenn die App offline gestartet ist
 async function loadTeam(){
@@ -883,6 +889,7 @@ function spPlay(){
  SP.iv=setInterval(spTick,200);SP.raf=requestAnimationFrame(spFig);
 }
 async function spLock(){try{SP.lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')icsSync()});
 document.addEventListener('visibilitychange',()=>{if(SP&&document.visibilityState==='visible'){spLock();try{SP.ac?.resume?.()}catch(e){}spTick()}});
 $('sportDlg').addEventListener('cancel',e=>e.preventDefault()); // Escape/Zurück-Geste schließt nicht versehentlich (Timer, Ton, Wake Lock)
 function spReset(){if(SP.paused){SP.pausedTotal+=spNow()-SP.pauseAt;SP.pauseAt=spNow()}SP.t0=spNow();SP.beeped=-1;SP.half=false}
@@ -1149,13 +1156,12 @@ function logoUpload(f){ // verkleinern auf max. 400 px, JPEG unter 40 KB (der Sn
 /* ---------- Kalender: eigene (jp_user_docs e<id>), Haushalt (H.cal) und Firma (H.fcal) in jp_hh_docs coll 'cal', importierte (calExt). Logik: cal.js ---------- */
 const CAL_SRC={me:'Nur ich',hh:'Haushalt',firm:'Firma',ext:'Importiert'},CAL_REP=[['none','Keine'],['daily','Täglich'],['weekly','Wöchentlich'],['monthly','Monatlich'],['yearly','Jährlich']];
 const CAL_REM=[['','Keine'],['15','15 Min vorher'],['60','1 Std vorher'],['1440','1 Tag vorher']];
-function calExt(){return []} // Stufe 2 (Import) ersetzt das
 function allEvents(){
  return [...Object.values(EV).map(e=>({...e,src:'me'})),...Object.values(H.cal||{}).map(e=>({...e,src:'hh'})),
   ...Object.values(H.fcal||{}).map(e=>({...e,src:'firm'})),...calExt().map(e=>({...e,src:'ext'}))];
 }
 function calRow(o,withDate){const e=o.ev,t=e.allDay?'ganztägig':esc(e.start)+(e.end?'–'+esc(e.end):''),ed=e.src!=='ext';
- return `<${ed?'button':'div'} class="crow s-${e.src}"${ed?` data-a="calE" data-k="${esc(e.src)}|${esc(e.id)}"`:''}><i></i><span class="ct">${withDate?esc(fmtDate(o.date).split(', ')[0].slice(0,2))+' '+esc(o.date.slice(8))+'.'+esc(o.date.slice(5,7))+'. ':''}${t}</span><b>${esc(e.title||'Termin')}</b>${e.loc?`<small>${esc(e.loc)}</small>`:''}${e.src!=='me'?`<small class="cs">${CAL_SRC[e.src]}</small>`:''}</${ed?'button':'div'}>`}
+ return `<${ed?'button':'div'} class="crow s-${e.src}"${ed?` data-a="calE" data-k="${esc(e.src)}|${esc(e.id)}"`:''}><i></i><span class="ct">${withDate?esc(fmtDate(o.date).split(', ')[0].slice(0,2))+' '+esc(o.date.slice(8))+'.'+esc(o.date.slice(5,7))+'. ':''}${t}</span><b>${esc(e.title||'Termin')}</b>${e.loc?`<small>${esc(e.loc)}</small>`:''}${e.src!=='me'?`<small class="cs">${esc(e.src==='ext'?e.srcName||CAL_SRC.ext:CAL_SRC[e.src])}</small>`:''}</${ed?'button':'div'}>`}
 function calCard(){
  const ym=calYm||ymOf(cur),sel=calSel&&ymOf(calSel)===ym?calSel:(ymOf(cur)===ym?cur:ym+'-01'),grid=JPCal.monthGrid(ym),now=todayK();
  const ev=allEvents(),occ=JPCal.occurrences(ev,grid[0][0],grid[grid.length-1][6]),has=new Set(occ.map(o=>o.date));
@@ -1206,6 +1212,38 @@ async function calSave(){
  calSel=e.date;calYm=ymOf(e.date);$('calDlg').close();render();
 }
 async function calDelete(){const e=calDraft;if(!e?.orig)return;try{await calRemove(e.orig,e.id)}catch(err){$('cMsg').textContent='Löschen fehlgeschlagen. Bist du online?';return}$('calDlg').close();render()}
+/* Import (nur lesen): geheime iCal-Links in settings.calSrc, Ergebnis nur lokal in localStorage['jp-ics:<uid>'], nie in der DB */
+let ICS=null,icsErr={},icsBusy=false;
+const ICSK=()=>'jp-ics:'+me;
+function icsLoad(){try{ICS=JSON.parse(localStorage.getItem(ICSK())||'null')}catch(e){ICS=null}if(!ICS||typeof ICS!=='object')ICS={at:0,src:{}}}
+function calExt(){if(!me)return [];if(!ICS)icsLoad();return (S.calSrc||[]).flatMap(s=>(ICS.src[s.id]||[]).map((e,i)=>({...e,id:s.id+'_'+i,srcName:s.name,rep:'none'})))}
+async function icsSync(force){
+ if(!sb||!me||icsBusy||!(S.calSrc||[]).length)return;if(!ICS)icsLoad();if(!force&&Date.now()-ICS.at<30*60e3)return;
+ icsBusy=true;ICS.at=Date.now();icsErr={};
+ for(const s of S.calSrc){try{const{data,error}=await sb.functions.invoke('jp-ics',{body:{url:s.url}});if(error||data?.error)icsErr[s.id]=data?.error||'fetch_failed';else ICS.src[s.id]=data.events||[]}catch(e){icsErr[s.id]='offline'}}
+ for(const k in ICS.src)if(!S.calSrc.some(s=>s.id===k))delete ICS.src[k];
+ icsBusy=false;try{localStorage.setItem(ICSK(),JSON.stringify(ICS))}catch(e){}render();if($('wdlg').open&&draft?.type==='cal')rCfg();
+}
+const ICS_ERR={bad_url:'Das ist kein gültiger Link.',bad_host:'Nur Links von Google, iCloud oder Outlook.',not_ics:'Unter dem Link liegt kein Kalender.',too_big:'Der Kalender ist zu groß.',offline:'Keine Verbindung.'};
+function calCfgHtml(){if(!ICS)icsLoad();
+ return `<div class="f" style="margin-top:8px">Google- oder iPhone-Kalender anzeigen</div>
+  ${(S.calSrc||[]).map((s,i)=>`<div class="row" style="align-items:center;flex-wrap:nowrap"><b style="flex:1">${esc(s.name)}</b><span class="mut" style="flex:none">${icsErr[s.id]?esc(ICS_ERR[icsErr[s.id]]||'Abruf fehlgeschlagen'):(ICS.src[s.id]?ICS.src[s.id].length+' Termine':'lädt…')}</span><button class="ib" data-a="icsRm" data-k="${i}" aria-label="Kalender entfernen" style="flex:none">${ic('x')}</button></div>`).join('')}
+  <input type="text" id="icsName" placeholder="Name, z.B. Google privat"><input type="url" id="icsUrl" placeholder="Geheimer iCal-Link (https://… oder webcal://…)" style="margin-top:6px">
+  <div class="row" style="margin-top:6px"><button class="chip" data-a="icsAdd" style="flex:none">${ic('plus')}Hinzufügen</button>${(S.calSrc||[]).length?'<button class="chip" data-a="icsSync" style="flex:none">Jetzt aktualisieren</button>':''}</div>
+  <p class="note">Google: Kalender-Einstellungen, "Privatadresse im iCal-Format". iPhone: Kalender-App, Kalender teilen, "Öffentlicher Kalender". Der Link bleibt privat in deinem Konto, die Termine siehst nur du.</p>
+  <div class="f" style="margin-top:8px">App-Termine im iPhone- oder Google-Kalender</div>
+  <div id="feedBox"><button class="chip" data-a="feedShow">Abo-Link anzeigen</button></div>
+  <p class="note">Enthält deine eigenen und die gemeinsamen Termine. Im iPhone: Link antippen oder Einstellungen, Kalender, Accounts, "Kalenderabo hinzufügen". Wie oft neu geladen wird, bestimmt das iPhone (meist 15 Min bis 1 Std).</p>`;
+}
+async function feedShow(rotate){
+ const box=$('feedBox');if(!box||!sb)return;box.innerHTML='<span class="mut">Lädt…</span>';
+ const{data,error}=await sb.rpc(rotate?'jp_cal_feed_rotate':'jp_cal_feed_token');
+ if(error||!data){box.innerHTML='<span class="mut">Hat nicht geklappt. Bist du online?</span>';return}
+ const link='webcal://'+CFG.url.replace(/^https?:\/\//,'')+'/functions/v1/jp-cal-feed?t='+data;
+ box.innerHTML=`<div class="code dot" style="word-break:break-all;white-space:normal;font-size:13px" id="feedLink">${esc(link)}</div><div class="row" style="margin-top:6px"><a class="chip" href="${esc(link)}" style="flex:none">Abonnieren</a>${navigator.share?'<button class="chip" type="button" id="feedShare" style="flex:none">Teilen</button>':''}<button class="chip" type="button" id="feedCopy" style="flex:none">Kopieren</button><button class="chip" type="button" data-a="feedNew" style="flex:none">Neuer Link</button></div>`;
+ if($('feedShare'))$('feedShare').onclick=()=>navigator.share({title:'Jahresplaner-Kalender',url:link}).catch(()=>{});
+ $('feedCopy').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('feedCopy').textContent='Kopiert ✓'}catch(e){$('feedCopy').textContent='Bitte abtippen'}};
+}
 function firmOn(on){
  S.firm.on=on;
  if(on)ensureFirmWidgets();
@@ -1292,7 +1330,7 @@ async function logout(){
  await pushOff().catch(()=>{});
  db?.close?.();db=null;tdb?.close?.();tdb=null;localStorage.removeItem('jp-mode');
  try{await sb?.auth.signOut()}catch(e){}
- for(const k of Object.keys(localStorage))if(k.startsWith('jp1:'))localStorage.removeItem(k);
+ for(const k of Object.keys(localStorage))if(k.startsWith('jp1:')||k.startsWith('jp-ics:'))localStorage.removeItem(k);
  location.replace(back());
 }
 function rHousehold(){

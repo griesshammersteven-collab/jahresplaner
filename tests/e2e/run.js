@@ -58,6 +58,7 @@ async function handle(src, op, a) {
     if (name === 'jp_stat_drop') { let n = 0; for (const r of Object.values(DB.hd)) if (r.coll === 'stat' && r.data?.uid === uid && r.data.w?.[args.p_type]) { delete r.data.w[args.p_type]; n++; rt(src.page, { table: 'jp_hh_docs', new: r }); } return { data: n, error: null }; }
     const myT = () => { const h = DB.tm[uid]; return h ? [{ ...DB.hh[h], members: Object.values(DB.tm).filter((x) => x === h).length }] : []; };
     if (name === 'jp_my_team') return { data: myT(), error: null };
+    if (name === 'jp_cal_feed_token' || name === 'jp_cal_feed_rotate') return { data: name === 'jp_cal_feed_rotate' ? 'tok456' : 'tok123', error: null };
     if (name === 'jp_create_team') {
       if (DB.tm[uid]) return { data: null, error: { message: 'already_member' } };
       const h = 'f' + (++n), code = 'FI12-RM34-' + (1000 + n);
@@ -72,6 +73,11 @@ async function handle(src, op, a) {
     if (name === 'jp_leave_team') { delete DB.tm[uid]; return { data: null, error: null }; }
     if (name === 'jp_new_join_code') { const h = memberOf(uid); DB.hh[h].join_code = 'NEW0-CODE-' + (++n); return { data: DB.hh[h].join_code, error: null }; }
     return { data: null, error: { message: 'unknown rpc ' + name } };
+  }
+  if (op === 'fn') { // Edge Functions im Mock: jp-ics liefert einen festen Termin für heute
+    stats.fn = (stats.fn || 0) + 1;
+    if (a.name === 'jp-ics') { const d = new Date(), p = (x) => String(x).padStart(2, '0'); return { data: { events: [{ title: 'Feiertag aus Google', date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), allDay: true, start: null, end: null, loc: '' }] }, error: null }; }
+    return { data: null, error: { message: 'unknown fn' } };
   }
   if (op === 'query') {
     stats.queries++;
@@ -555,6 +561,18 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.evaluate((k) => { location.hash = 'd=' + k; }, TK7); await wait(600);
   ok(!(await A.page.textContent('#date')).startsWith('Heute') && (await A.page.textContent('.card[data-w=cal] .clist')).includes('Laufen'), 'Push-Link #d= öffnet den Tag des Termins');
   await A.page.click('[data-a=today]'); await wait(300);
+  // Import (Google/iCloud) und Abo-Link
+  await A.page.click('.card[data-w=cal] [data-a=wcfg]'); await wait(200);
+  await A.page.fill('#icsName', 'Google'); await A.page.fill('#icsUrl', 'https://calendar.google.com/calendar/ical/x/private-y/basic.ics'); await A.page.click('[data-a=icsAdd]'); await wait(900);
+  ok((DB.ud[sA + '/settings'].data.calSrc || [])[0]?.url.includes('calendar.google.com'), 'iCal-Link privat in den Einstellungen gespeichert');
+  ok((await A.page.textContent('#wdlg')).includes('1 Termine'), 'Gerät zeigt: 1 Termin importiert');
+  await A.page.click('[data-a=feedShow]'); await wait(400);
+  ok(/^webcal:\/\/.+\/functions\/v1\/jp-cal-feed\?t=tok123$/.test((await A.page.textContent('#feedLink')).trim()), 'Abo-Link fürs iPhone wird angezeigt');
+  await A.page.click('#wdlg [data-a=wclose]'); await wait(300);
+  ok((await calTxt(A)).includes('Feiertag aus Google'), 'Importierter Termin erscheint im Widget');
+  ok(!JSON.stringify(DB.hd).includes('Feiertag aus Google') && !JSON.stringify(DB.ud).includes('Feiertag aus Google'), 'Import landet nicht in der Datenbank');
+  ok(!(await calTxt(B)).includes('Feiertag aus Google'), 'Lisa sieht den Import nicht');
+  await A.page.screenshot({ path: OUT + 'k1_kalender.png', fullPage: true });
 
   // --- Reload: bleibt angemeldet, Daten da ---
   await A.page.reload(); await wait(800);
