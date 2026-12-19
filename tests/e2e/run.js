@@ -1,0 +1,193 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const OUT = path.join(__dirname, 'out') + '/';
+fs.mkdirSync(OUT, { recursive: true });
+const MOCK = fs.readFileSync(path.join(__dirname, 'mock-supabase.js'), 'utf8');
+const BASE = process.env.BASE || 'http://127.0.0.1:8787/';
+
+// ---------- Node-seitiger Fake-Server mit RLS-Logik ----------
+const DB = { users: {}, sess: {}, hh: {}, mem: {}, ud: {}, hd: {} };
+let n = 0; const id = () => 'u' + (++n).toString().padStart(4, '0') + '-0000-0000-0000-000000000000';
+const pages = [];
+const memberOf = (uid) => DB.mem[uid] || null;
+function pass(row, filters) {
+  for (const [c, op, v] of filters) {
+    const x = c.startsWith('data->>') ? row.data?.[c.slice(7)] : row[c];
+    if (op === 'eq' && x !== v) return false;
+    if (op === 'gte' && !(x >= v)) return false;
+    if (op === 'lte' && !(x <= v)) return false;
+    if (op === 'gt' && !(x > v)) return false;
+    if (op === 'lt' && !(x < v)) return false;
+  }
+  return true;
+}
+const rt = (from, payload) => { for (const p of pages) if (p !== from) p.evaluate((pl) => window.__rt && window.__rt(pl), payload).catch(() => {}); };
+const stats = { queries: 0, denied: 0 };
+async function handle(src, op, a) {
+  const tab = a?.tab || src.tab;
+  const uid = DB.sess[tab] || null;
+  if (op === 'getSession') return uid ? { user: { id: uid, email: DB.users[uid].email } } : null;
+  if (op === 'signUp') {
+    if (Object.values(DB.users).some((u) => u.email === a.email)) return { data: {}, error: { message: 'User already registered' } };
+    const u = id(); DB.users[u] = { email: a.email, pw: a.password }; DB.sess[tab] = u;
+    return { data: { user: { id: u, email: a.email }, session: { user: { id: u } } }, error: null };
+  }
+  if (op === 'signIn') {
+    const e = Object.entries(DB.users).find(([, u]) => u.email === a.email && u.pw === a.password);
+    if (!e) return { data: {}, error: { message: 'Invalid login credentials' } };
+    DB.sess[tab] = e[0]; return { data: { user: { id: e[0], email: a.email } }, error: null };
+  }
+  if (op === 'signOut') { delete DB.sess[tab]; return { error: null }; }
+  if (!uid) return { data: null, error: { code: '42501', message: 'not authenticated' } };
+  if (op === 'rpc') {
+    const { name, args } = a;
+    const my = () => { const h = memberOf(uid); return h ? [{ ...DB.hh[h], members: Object.values(DB.mem).filter((x) => x === h).length }] : []; };
+    if (name === 'jp_my_household') return { data: my(), error: null };
+    if (name === 'jp_create_household') {
+      if (memberOf(uid)) return { data: null, error: { message: 'already_member' } };
+      const h = 'h' + (++n), code = 'AB12-CD34-' + (1000 + n);
+      DB.hh[h] = { id: h, name: args.p_name, join_code: code }; DB.mem[uid] = h; return { data: my(), error: null };
+    }
+    if (name === 'jp_join_household') {
+      if (memberOf(uid)) return { data: null, error: { message: 'already_member' } };
+      const h = Object.values(DB.hh).find((x) => x.join_code === String(args.p_code).trim().toUpperCase());
+      if (!h) return { data: null, error: { message: 'bad_code' } };
+      DB.mem[uid] = h.id; return { data: my(), error: null };
+    }
+    if (name === 'jp_new_join_code') { const h = memberOf(uid); DB.hh[h].join_code = 'NEW0-CODE-' + (++n); return { data: DB.hh[h].join_code, error: null }; }
+    return { data: null, error: { message: 'unknown rpc ' + name } };
+  }
+  if (op === 'query') {
+    stats.queries++;
+    const t = a.table;
+    if (t === 'jp_user_docs') {
+      const scoped = a.filters.find(([c]) => c === 'user_id');
+      const owner = a.op === 'upsert' ? a.row.user_id : scoped?.[2];
+      if (owner !== uid) { stats.denied++; if (a.op !== 'select') return { error: { code: '42501', message: 'rls' } }; return { data: [], error: null }; }
+      if (a.op === 'select') return { data: Object.values(DB.ud).filter((r) => r.user_id === uid && pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
+      if (a.op === 'upsert') { if (a.row.user_id !== uid) return { error: { code: '42501' } }; DB.ud[uid + '/' + a.row.id] = { ...a.row }; rt(src.page, { table: t, new: a.row }); return { error: null }; }
+      if (a.op === 'delete') { for (const k in DB.ud) if (pass(DB.ud[k], a.filters)) delete DB.ud[k]; return { error: null }; }
+    }
+    if (t === 'jp_hh_docs') {
+      const h = memberOf(uid), scoped = a.filters.find(([c]) => c === 'household_id');
+      const target = a.op === 'upsert' ? a.row.household_id : scoped?.[2];
+      if (!h || target !== h) { stats.denied++; return a.op === 'select' ? { data: [], error: null } : { error: { code: '42501', message: 'rls' } }; }
+      if (a.op === 'select') return { data: Object.values(DB.hd).filter((r) => pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
+      if (a.op === 'upsert') { const r = { ...a.row, updated_by: uid }; DB.hd[[r.household_id, r.coll, r.id].join('/')] = r; rt(src.page, { table: t, new: r }); return { error: null }; }
+      if (a.op === 'delete') { for (const k in DB.hd) if (pass(DB.hd[k], a.filters)) { const old = DB.hd[k]; delete DB.hd[k]; rt(src.page, { table: t, old }); } return { error: null }; }
+    }
+  }
+  return { data: null, error: { message: 'unsupported ' + op } };
+}
+
+async function mkPage(browser, tab) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'de-DE' });
+  const page = await ctx.newPage();
+  const src = { tab, page };
+  await ctx.exposeBinding('__sb', (_s, op, a) => handle(src, op, a));
+  await ctx.addInitScript((t) => { window.__tab = t; }, tab);
+  await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: MOCK }));
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(tab + ' pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(tab + ' console: ' + m.text()); });
+  pages.push(page);
+  return { page, errs, ctx };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) process.exitCode = 1; };
+
+(async () => {
+  const browser = await chromium.launch();
+  const A = await mkPage(browser, 'steven'), B = await mkPage(browser, 'frau');
+
+  // --- Steven: Login-Gate, Konto, Haushalt ---
+  await A.page.goto(BASE);
+  await A.page.waitForSelector('#gLogin:not([hidden])');
+  ok(await A.page.isVisible('#gate'), 'Login-Gate erscheint ohne Session');
+  await A.page.screenshot({ path: OUT + 'a1_login.png' });
+  await A.page.fill('#gMail', 'steven@example.com'); await A.page.fill('#gPass', 'geheim1234');
+  await A.page.click('#gLogin [data-m=signup]');
+  await A.page.waitForSelector('#gHH:not([hidden])');
+  await A.page.screenshot({ path: OUT + 'a2_household.png' });
+  await A.page.fill('#gHName', 'Familie G.');
+  await A.page.click('#gHH [data-m=create]');
+  await A.page.waitForSelector('#look[open]');
+  const code = (await A.page.textContent('#hhCode')).trim();
+  ok(/^AB12-CD34-\d+$/.test(code), 'Haushalt angelegt, Code im Dialog: ' + code);
+  await A.page.fill('#nameIn', 'Steven'); await wait(700);
+  await A.page.screenshot({ path: OUT + 'a3_look.png' });
+  await A.page.click('[data-a=lookClose]');
+  ok(await A.page.isHidden('#gate'), 'Gate weg nach Haushalt');
+
+  // Schrift-Check
+  const ff = await A.page.$eval('#ringVal', (e) => getComputedStyle(e).fontFamily + ' / ' + getComputedStyle(e).fontWeight + ' / ' + getComputedStyle(e).fontVariantNumeric);
+  ok(/Manrope/.test(ff) && !/DotGothic/.test(ff), 'Zahlen-Schrift: ' + ff);
+  await A.page.screenshot({ path: OUT + 'a4_heute.png', fullPage: false });
+
+  // --- Frau: Konto + Beitritt mit Code in Kleinbuchstaben ---
+  await B.page.goto(BASE);
+  await B.page.waitForSelector('#gLogin:not([hidden])');
+  await B.page.fill('#gMail', 'frau@example.com'); await B.page.fill('#gPass', 'geheim5678');
+  await B.page.click('#gLogin [data-m=signup]');
+  await B.page.waitForSelector('#gHH:not([hidden])');
+  await B.page.fill('#gCode', 'falsch'); await B.page.click('#gHH [data-m=join]'); await wait(200);
+  ok((await B.page.textContent('#gMsg')).includes('passt zu keinem'), 'Falscher Code wird abgelehnt');
+  await B.page.fill('#gCode', code.toLowerCase()); await B.page.click('#gHH [data-m=join]');
+  await B.page.waitForSelector('#gate[hidden]', { state: 'attached' });
+  ok(await B.page.isHidden('#gate'), 'Frau ist im Haushalt');
+  await B.page.click('[data-a=look]'); await B.page.fill('#nameIn', 'Lisa'); await wait(700); await B.page.click('[data-a=lookClose]');
+
+  // --- Budget: Steven bucht, Frau sieht es live ---
+  await A.page.evaluate(() => { location.hash = 'budget'; }); await wait(300);
+  await A.page.click('#txCats button >> nth=0').catch(() => {});
+  await A.page.fill('#txAmt', '25,50'); await A.page.fill('#txNote', 'Wocheneinkauf');
+  await A.page.click('#txForm .btn'); await wait(600);
+  await B.page.evaluate(() => { location.hash = 'budget'; }); await wait(600);
+  const bl = await B.page.textContent('#txList');
+  ok(bl.includes('Wocheneinkauf') && bl.includes('Steven'), 'Frau sieht Stevens Buchung inkl. Name: ' + bl.replace(/\s+/g, ' ').slice(0, 80));
+  await B.page.screenshot({ path: OUT + 'b1_budget.png' });
+
+  // --- Paar-Challenge: Steven startet, Frau hakt ab, Steven sieht es ---
+  await A.page.evaluate(() => { location.hash = 'challenges'; }); await wait(300);
+  await A.page.click('#cpCat [data-a=cAdd] >> nth=0'); await wait(600);
+  await B.page.evaluate(() => { location.hash = 'challenges'; }); await wait(600);
+  ok((await B.page.$$('#cpActive [data-a=cDo]')).length > 0, 'Frau sieht die Paar-Challenge');
+  await B.page.click('#cpActive [data-a=cDo] >> nth=0'); await wait(900);
+  const ca = await A.page.textContent('#cpActive');
+  ok(ca.includes('Lisa') && ca.includes('Heute ✓'), 'Steven sieht Lisas Haken live');
+  await A.page.screenshot({ path: OUT + 'a5_paar.png' });
+
+  // --- Privatsphäre: Tagesdaten getrennt ---
+  await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(300);
+  const udA = Object.values(DB.ud).filter((r) => r.user_id === DB.sess.steven).map((r) => r.id);
+  const udB = Object.values(DB.ud).filter((r) => r.user_id === DB.sess.frau).map((r) => r.id);
+  ok(udA.includes('settings') && udB.includes('settings'), 'Beide haben eigene private Settings (A: ' + udA + ' | B: ' + udB + ')');
+  ok(DB.ud[DB.sess.steven + '/settings'].data.name === 'Steven' && DB.ud[DB.sess.frau + '/settings'].data.name === 'Lisa', 'Namen privat getrennt gespeichert');
+  ok(stats.denied === 0, 'Keine einzige Anfrage lief gegen RLS (denied=' + stats.denied + ', queries=' + stats.queries + ')');
+
+  // --- Reload: bleibt angemeldet, Daten da ---
+  await A.page.reload(); await wait(800);
+  ok(await A.page.isHidden('#gate'), 'Nach Reload weiter angemeldet');
+  ok((await A.page.textContent('#hi')).includes('Steven'), 'Name nach Reload: ' + (await A.page.textContent('#hi')));
+
+  // --- Logout ---
+  await A.page.click('[data-a=look]'); await A.page.click('#hhLogout'); await A.page.waitForSelector('#gLogin:not([hidden])');
+  const keys = await A.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('jp1')));
+  ok(keys.length === 0, 'Logout löscht den lokalen Cache (' + keys + ')');
+  await A.page.fill('#gMail', 'steven@example.com'); await A.page.fill('#gPass', 'falsch');
+  await A.page.click('#gLogin [data-m=login]'); await wait(200);
+  ok((await A.page.textContent('#gMsg')).includes('stimmt nicht'), 'Falsches Passwort: ' + (await A.page.textContent('#gMsg')));
+  await A.page.fill('#gPass', 'geheim1234'); await A.page.click('#gLogin [data-m=login]'); await wait(900);
+  ok(await A.page.isHidden('#gate'), 'Login mit Passwort klappt');
+  await A.page.evaluate(() => { location.hash = 'budget'; }); await wait(500);
+  ok((await A.page.textContent('#txList')).includes('Wocheneinkauf'), 'Nach Neu-Login kommen die Daten aus der Cloud');
+
+  // Desktop-Ansicht
+  await A.page.setViewportSize({ width: 1280, height: 860 }); await A.page.evaluate(() => { location.hash = 'heute'; }); await wait(400);
+  await A.page.screenshot({ path: OUT + 'a6_desktop.png' });
+
+  const errs = [...A.errs, ...B.errs];
+  ok(errs.length === 0, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await browser.close();
+})().catch((e) => { console.error('ABBRUCH', e); process.exit(1); });
