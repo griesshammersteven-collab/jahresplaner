@@ -452,8 +452,8 @@ document.addEventListener('click',e=>{
   case 'cAdd':{const[ti,n,l]=CCAT[+k];startCouple(ti,n,l);break}
   case 'cDo':toggleCouple(k);break;
   case 'cRm':{if(armDel!==k){armDel=k;render();setTimeout(()=>{if(armDel===k){armDel=null;render()}},4000);break}
-   armDel=null;delete H.ch[k];const pk=k+'_'+me;delete H.pl[pk];cache();
-   if(db){db.doc('household/main/chal/'+k).delete().catch(()=>{});db.doc('household/main/plog/'+pk).delete().catch(()=>{})}render();break}
+   armDel=null;delete H.ch[k];const pks=[...new Set([k+'_'+me,...Object.keys(H.pl).filter(x=>x.startsWith(k+'_'))])];pks.forEach(pk=>delete H.pl[pk]);cache();
+   if(db){db.doc('household/main/chal/'+k).delete().catch(()=>{});pks.forEach(pk=>db.doc('household/main/plog/'+pk).delete().catch(()=>{}))}render();break}
   case 'yd':cur=k;bm=ymOf(k);subTx();location.hash='heute';break;
   case 'look':openLook();break;
   case 'lookClose':$('look').close();break;
