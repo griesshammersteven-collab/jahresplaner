@@ -52,7 +52,7 @@
     return addDays(date, dd) + ' ' + pad(Math.floor(r / 60)) + ':' + pad(r % 60);
   }
 
-  const esc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const esc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
   const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   const bytes = (s) => (enc ? enc.encode(s).length : Buffer.byteLength(s, 'utf8'));
   function fold(line) { // RFC 5545: Zeilen höchstens 75 Oktette, Fortsetzung mit Leerzeichen
@@ -61,6 +61,10 @@
     out.push(cur); return out.join('\r\n');
   }
   const ics = (k) => k.replace(/-/g, '');
+  const lastSun = (y, m) => { const d = dim(y, m); return y + '-' + pad(m) + '-' + pad(d - new Date(Date.UTC(y, m - 1, d)).getUTCDay()); };
+  const cest = (k) => { const y = +k.slice(0, 4); return k >= lastSun(y, 3) && k < lastSun(y, 10); }; // Sommerzeit Europe/Berlin
+  // UNTIL bei DTSTART mit TZID muss UTC sein: 23:59:59 Berliner Zeit am letzten Tag
+  const untilUtc = (k) => ics(k) + (cest(k) ? 'T215959Z' : 'T225959Z');
   const TZ = ['BEGIN:VTIMEZONE', 'TZID:Europe/Berlin', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST',
     'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'TZOFFSETFROM:+0200',
     'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
@@ -80,7 +84,7 @@
           'DTEND;TZID=Europe/Berlin:' + ics(ed) + 'T' + pad(Math.floor(em / 60)) + pad(em % 60) + '00');
       }
       const F = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' }[ev.rep];
-      if (F) L.push('RRULE:FREQ=' + F + (ev.until ? ';UNTIL=' + ics(ev.until) + (ev.allDay ? '' : 'T235959Z') : ''));
+      if (F) L.push('RRULE:FREQ=' + F + (ev.until ? ';UNTIL=' + ics(ev.until) + (ev.allDay ? '' : untilUtc(ev.until).slice(8)) : ''));
       L.push('END:VEVENT');
     }
     L.push('END:VCALENDAR');

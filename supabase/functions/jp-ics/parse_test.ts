@@ -22,4 +22,23 @@ Deno.test('parseIcs: Wiederholung mit Ausnahme, Sommerzeit, UTC, ganztägig, Fen
   assertEquals(r.find((e) => e.title === 'Feiertag'), { title: 'Feiertag', date: '2027-04-05', allDay: true, start: null, end: null, loc: '' });
   assertEquals(r.some((e) => e.title === 'Alt'), false);
 });
+const cal = (ev: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//T//DE', ...ev, 'END:VCALENDAR', ''].join('\r\n');
+Deno.test('parseIcs: alte tägliche Serie (seit 2019) erscheint im Fenster', () => {
+  const r = parseIcs(cal(['BEGIN:VEVENT', 'UID:d1', 'SUMMARY:Daily', 'DTSTART:20190101T080000Z', 'DTEND:20190101T083000Z', 'RRULE:FREQ=DAILY', 'END:VEVENT']), '2026-12-28', '2027-01-03');
+  assertEquals(r.length, 7);
+});
+Deno.test('parseIcs: Ausnahme gehört nur zur eigenen Serie (UID)', () => {
+  const r = parseIcs(cal(['BEGIN:VEVENT', 'UID:A', 'SUMMARY:SerieA', 'DTSTART:20261228T090000Z', 'RRULE:FREQ=WEEKLY', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:B', 'SUMMARY:SerieB', 'DTSTART:20261228T090000Z', 'RRULE:FREQ=WEEKLY', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:B', 'SUMMARY:SerieB-moved', 'RECURRENCE-ID:20270104T090000Z', 'DTSTART:20270104T140000Z', 'END:VEVENT']), '2027-01-04', '2027-01-04');
+  assertEquals(r.map((e) => e.start + ' ' + e.title).sort(), ['10:00 SerieA', '15:00 SerieB-moved']);
+});
+Deno.test('parseIcs: großer Kalender (5000 Termine, 1000 Ausnahmen) bleibt schnell', () => {
+  const E: string[] = [];
+  for (let i = 0; i < 5000; i++) E.push('BEGIN:VEVENT', 'UID:s' + i, 'SUMMARY:S' + i, 'DTSTART:2015' + String(1 + i % 12).padStart(2, '0') + '10T100000Z', 'END:VEVENT');
+  for (let i = 0; i < 1000; i++) E.push('BEGIN:VEVENT', 'UID:x' + i, 'SUMMARY:X', 'RECURRENCE-ID:2016' + String(1 + i % 12).padStart(2, '0') + String(1 + i % 28).padStart(2, '0') + 'T100000Z', 'DTSTART:20160101T100000Z', 'END:VEVENT');
+  const t0 = performance.now(); parseIcs(cal(E), '2026-12-28', '2027-01-10');
+  const ms = performance.now() - t0;
+  if (ms > 800) throw new Error('zu langsam: ' + Math.round(ms) + ' ms');
+});
 Deno.test('parseIcs: kaputte Datei wirft nicht, liefert leer', () => assertEquals(parseIcs('kein ics', '2027-01-01', '2027-02-01'), []));

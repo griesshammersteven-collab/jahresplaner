@@ -87,6 +87,7 @@ async function handle(src, op, a) {
       const owner = a.op === 'upsert' ? a.row.user_id : scoped?.[2];
       if (owner !== uid) { stats.denied++; if (a.op !== 'select') return { error: { code: '42501', message: 'rls' } }; return { data: [], error: null }; }
       if (a.op === 'select') return { data: Object.values(DB.ud).filter((r) => r.user_id === uid && pass(r, a.filters)).map((r) => ({ id: r.id, data: r.data })), error: null };
+      if (a.op === 'upsert' && DB.failUd) return { error: { message: 'offline' } }; // Test: Server nicht erreichbar
       if (a.op === 'upsert') { if (a.row.user_id !== uid) return { error: { code: '42501' } }; DB.ud[uid + '/' + a.row.id] = { ...a.row }; rt(src.page, { table: t, new: a.row }); return { error: null }; }
       if (a.op === 'delete') { for (const k in DB.ud) if (pass(DB.ud[k], a.filters)) delete DB.ud[k]; return { error: null }; }
     }
@@ -555,6 +556,13 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   await A.page.click('.card[data-w=cal] [data-a=calE]:has-text("Zahnarzt")'); await wait(200);
   await A.page.click('#calDlg [data-a=calVis][data-k=hh]'); await A.page.click('#calDlg [data-a=calSave]'); await wait(1200);
   ok(!Object.entries(DB.ud).some(([k, r]) => k.startsWith(sA + '/e') && r.data.title === 'Zahnarzt') && Object.values(DB.hd).some((r) => r.coll === 'cal' && r.data.title === 'Zahnarzt') && (await calTxt(B)).includes('Zahnarzt'), 'Sichtbarkeit gewechselt: privat weg, gemeinsam da, Lisa sieht ihn');
+  await A.page.click('.card[data-w=cal] [data-a=calE]:has-text("Zahnarzt")'); await wait(200);
+  await A.page.click('#calDlg [data-a=calVis][data-k=me]'); await A.page.click('#calDlg [data-a=calSave]'); await wait(1200);
+  ok(Object.entries(DB.ud).some(([k, r]) => k.startsWith(sA + '/e') && r.data.title === 'Zahnarzt') && !Object.values(DB.hd).some((r) => r.coll === 'cal' && r.data.title === 'Zahnarzt') && !(await calTxt(B)).includes('Zahnarzt'), 'Zurück auf "Nur ich": privat gespeichert, gemeinsam weg');
+  DB.failUd = true; await calNew(A, 'Offline-Termin', '12:00'); await wait(300);
+  ok((await calTxt(A)).includes('Offline-Termin') && !JSON.stringify(DB.ud).includes('Offline-Termin'), 'Offline angelegt: sichtbar, noch nicht auf dem Server');
+  DB.failUd = false; rt(B.page, { table: 'jp_user_docs', new: {} }); await wait(1500);
+  ok(JSON.stringify(DB.ud).includes('Offline-Termin') && (await calTxt(A)).includes('Offline-Termin'), 'Wieder online: Termin nachträglich gespeichert, nicht verloren');
   await A.page.click('.card[data-w=cal] [data-a=calE]:has-text("Elternabend")'); await wait(200);
   await A.page.click('#calDlg [data-a=calDel]'); await wait(100); await A.page.click('#calDlg [data-a=calDel]'); await wait(1200);
   ok(!Object.values(DB.hd).some((r) => r.coll === 'cal' && r.data.title === 'Elternabend') && !(await calTxt(B)).includes('Elternabend'), 'Termin gelöscht, auch bei Lisa weg');

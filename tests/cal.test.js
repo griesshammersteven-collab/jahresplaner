@@ -43,11 +43,15 @@ t('toICS', () => {
   assert.ok(s.startsWith('BEGIN:VCALENDAR\r\n') && s.endsWith('END:VCALENDAR\r\n'));
   assert.ok(s.includes('BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin'));
   assert.ok(s.includes('DTSTART;TZID=Europe/Berlin:20270322T090000') && s.includes('DTEND;TZID=Europe/Berlin:20270322T100000'));
-  assert.ok(s.includes('RRULE:FREQ=WEEKLY;UNTIL=20270630T235959Z'));
+  assert.ok(s.includes('RRULE:FREQ=WEEKLY;UNTIL=20270630T215959Z')); // 23:59:59 Sommerzeit = 21:59:59 UTC
   assert.ok(s.includes('SUMMARY:Elternabend\\, Raum 3\\; bitte\\npünktlich'));
   assert.ok(s.includes('DTSTART;VALUE=DATE:20270322') && s.includes('DTEND;VALUE=DATE:20270323'));
   for (const line of s.split('\r\n')) assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'zu lang: ' + line);
   assert.ok(s.includes('UID:e1@jahresplaner') && s.includes('DTSTAMP:20261219T120000Z'));
+});
+t('toICS: UNTIL im Winter, einzelnes CR', () => {
+  const s = C.toICS([ev({ rep: 'daily', until: '2027-01-15', title: 'a\rb' })], 'J', '20261219T120000Z');
+  assert.ok(s.includes('UNTIL=20270115T225959Z')); assert.ok(!/[^\n]\r[^\n]/.test(s.replace(/\r\n/g, '\n')) && s.includes('SUMMARY:a\\nb'));
 });
 t('Kopie in der Edge Function ist aktuell', () => { const fs = require('fs'), r = (f) => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8').replace(/\r/g, ''); assert.strictEqual(r('supabase/functions/jp-cal-feed/cal.js'), r('cal.js')); });
 console.log(n + ' Tests ok');

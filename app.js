@@ -128,12 +128,12 @@ function fixS(v){
 /* ---------- State ---------- */
 let S=fixS(null),D={},M={},H={plan:null,tx:{},ch:{},pl:{}};
 let CK=null,HHI=null,TMI=null,O={},EV={},KAT=null,LOGO=null,calYm=null,calSel=null,calDraft=null,ofId=null,ofF='all',ofKatOpen=false;
-function loadCache(u){CK='jp1:'+u;S=fixS(null);D={};M={};H={plan:null,tx:{},ch:{},pl:{}};HHI=null;TMI=null;O={};EV={};KAT=null;LOGO=null;try{const c=JSON.parse(localStorage.getItem(CK)||'null');if(c){S=fixS(c.S);D=c.D||{};M=c.M||{};if(c.H)H={plan:c.H.plan||null,tx:c.H.tx||{},ch:c.H.ch||{},pl:c.H.pl||{},fst:c.H.fst||{},fgoal:c.H.fgoal||null,cal:c.H.cal||{},fcal:c.H.fcal||{}};HHI=c.HHI||null;TMI=c.TMI||null;O=c.O||{};EV=c.EV||{};KAT=c.KAT||null;LOGO=c.LOGO||null}}catch(e){}}
+function loadCache(u){CK='jp1:'+u;S=fixS(null);D={};M={};H={plan:null,tx:{},ch:{},pl:{}};HHI=null;TMI=null;O={};EV={};KAT=null;LOGO=null;try{const c=JSON.parse(localStorage.getItem(CK)||'null');if(c){S=fixS(c.S);D=c.D||{};M=c.M||{};if(c.H)H={plan:c.H.plan||null,tx:c.H.tx||{},ch:c.H.ch||{},pl:c.H.pl||{},fst:c.H.fst||{},fgoal:c.H.fgoal||null,cal:c.H.cal||{},fcal:c.H.fcal||{}};HHI=c.HHI||null;TMI=c.TMI||null;O=c.O||{};EV=c.EV||{};for(const k of c.P||[])if(typeof k==='string'){pend[k]=1;fail[k]=1}KAT=c.KAT||null;LOGO=c.LOGO||null}}catch(e){}}
 {const last=localStorage.getItem('jp1:last');if(last)loadCache(last)}
 let cur=todayK(),bm=ymOf(cur),view='heute',txCat=null,editMode=false,needRender=false,draft=null;
 let tdb=null,tstUnsub=null,tstYear=null,dealOpen=null,dealSp=null,dealAmt='',rankK='calls';
 let db=null,col=null,ready=false,hhReady=false,plReady=false,me=null,armDel=null,sample=null,txUnsub=null,txYear=null,stUnsub=null,stYear=null;
-const pend={},busy={},again={},timers={},ver={};
+const pend={},busy={},again={},timers={},ver={},fail={};
 const day=(k=cur)=>D[k]||(D[k]={});
 const plan=()=>H.plan||DEFPLAN;
 const editPlan=()=>H.plan||(H.plan=structuredClone(DEFPLAN));
@@ -141,7 +141,7 @@ const ref=id=>id==='hh'?db.doc('household/main'):id.startsWith('pl:')?db.doc('ho
 const body=id=>id==='settings'?S:id==='hh'?H.plan:id.startsWith('pl:')?H.pl[id.slice(3)]:id==='katalog'?KAT:id==='logo'?LOGO:id[0]==='o'?O[id.slice(1)]:id[0]==='e'?EV[id.slice(1)]:D[id.slice(1)];
 const isReady=id=>id==='hh'?hhReady:id.startsWith('pl:')?plReady:ready;
 const setSync=t=>{$('sync').textContent=t;$('sync2').textContent='Status: '+t};
-function cache(){if(!CK)return;try{localStorage.setItem(CK,JSON.stringify({S,D,M,H,HHI,TMI,O,EV,KAT,LOGO}))}catch(e){}}
+function cache(){if(!CK)return;try{localStorage.setItem(CK,JSON.stringify({S,D,M,H,HHI,TMI,O,EV,KAT,LOGO,P:Object.keys(pend)}))}catch(e){}}
 /* Modus Privat / Firma (pro Gerät). Firmen-Widgets haben m:'f'. */
 const mode=()=>S.firm?.on&&localStorage.getItem('jp-mode')==='f'?'f':'p';
 const branch=()=>S.firm?.branch==='craft'?'craft':'sales';
@@ -151,11 +151,13 @@ const modeW=()=>S.widgets.filter(inMode);
 function save(id){statHook(id);cache();pend[id]=1;ver[id]=(ver[id]||0)+1;if(!db||!isReady(id))return;clearTimeout(timers[id]);timers[id]=setTimeout(()=>flush(id),500)}
 async function flush(id){
  if(busy[id]){again[id]=1;return}
+ if(body(id)==null&&/^[eo]/.test(id)){delete pend[id];delete fail[id];return} // inzwischen gelöscht: nichts Leeres schreiben
  busy[id]=1;const v=ver[id];
- try{await ref(id).set(JSON.parse(JSON.stringify(body(id)||{})));setSync('Synchronisiert')}
- catch(e){setSync(e?.code==='quota_exceeded'?'Speicher voll':e?.code==='invalid_argument'?'Keine Schreibrechte, nur lokal':'Nur lokal gespeichert')}
+ try{await ref(id).set(JSON.parse(JSON.stringify(body(id)||{})));setSync('Synchronisiert');delete fail[id]}
+ catch(e){fail[id]=1;setSync(e?.code==='quota_exceeded'?'Speicher voll':e?.code==='invalid_argument'?'Keine Schreibrechte, nur lokal':'Nur lokal gespeichert')}
  busy[id]=0;
- if(again[id]){again[id]=0;flush(id)}else if(ver[id]===v)delete pend[id];
+ if(again[id]){again[id]=0;flush(id)}else if(ver[id]===v&&!fail[id])delete pend[id]; // bei Fehler bleibt pend: Snapshot überschreibt nicht, später neuer Versuch
+ cache();
 }
 function addTx(x){H.tx[x.id]=x;cache();if(db)db.doc('household/main/tx/'+x.id).set(x).catch(e=>setSync(e?.code==='invalid_argument'?'Keine Schreibrechte fürs Budget':'Buchung nur lokal gespeichert'))}
 function rmTx(id){delete H.tx[id];cache();if(db)db.doc('household/main/tx/'+id).delete().catch(()=>setSync('Löschen fehlgeschlagen'))}
@@ -623,7 +625,7 @@ function openLook(){
  if(!$('look').open)$('look').showModal();
 }
 function route(){const h=location.hash.slice(1);
- if(h.startsWith('d=')&&/^\d{4}-\d{2}-\d{2}$/.test(h.slice(2))){const k=h.slice(2);history.replaceState(null,'','#heute');localStorage.setItem('jp-mode','p');cur=k;bm=ymOf(k);calSel=k;calYm=ymOf(k);view='heute';subTx();render();const w=S.widgets.find(x=>x.type==='cal'&&x.on);if(w)jumpTo(w.id);return} // aus der Termin-Erinnerung
+ if(h.startsWith('d=')&&/^\d{4}-\d{2}-\d{2}$/.test(h.slice(2))){const k=h.slice(2);history.replaceState(null,'','#heute');const w=S.widgets.find(x=>x.type==='cal'&&x.on&&!x.m)||S.widgets.find(x=>x.type==='cal'&&x.on);if(S.firm?.on)localStorage.setItem('jp-mode',w?.m==='f'?'f':'p');cur=k;bm=ymOf(k);calSel=k;calYm=ymOf(k);view='heute';subTx();render();if(w)jumpTo(w.id);return} // aus der Termin-Erinnerung
  if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));if(S.firm?.on)localStorage.setItem('jp-mode',S.widgets.find(w=>w.id===id)?.m==='f'?'f':'p');history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
  for(const k in debounced)if(k.startsWith('of')){clearTimeout(debounced[k]);delete debounced[k];if(O[k.slice(2)]&&pend['o'+k.slice(2)])save('o'+k.slice(2))} // Editor verlassen: Getipptes sofort speichern
  if(h.startsWith('angebote')){view='angebote';ofId=h.split('/')[1]||null;ofKatOpen=false;render();window.scrollTo(0,0);return}
@@ -771,7 +773,7 @@ async function enter(user){
  loadTeam();
  icsSync();
 }
-addEventListener('online',()=>{if(me&&sb)loadTeam()}); // Firma nachladen, wenn die App offline gestartet ist
+addEventListener('online',()=>{if(me&&sb){loadTeam();for(const k in fail)if(!busy[k])flush(k)}}); // Firma nachladen, wenn die App offline gestartet ist
 async function loadTeam(){
  const{data,error}=await sb.rpc('jp_my_team');
  if(error){if(TMI&&!tdb)connectTeam(me,TMI.id);return} // offline: mit gecachter Firma weiter, Store holt nach
@@ -801,6 +803,7 @@ function connect(id,hh){
   for(const k in O)if(!seenO[k]&&!pend['o'+k]&&!busy['o'+k])delete O[k]; // auf anderem Gerät gelöscht
   for(const k in EV)if(!seenE[k]&&!pend['e'+k]&&!busy['e'+k])delete EV[k];
   if(!snap.docs.some(x=>x.id==='logo')&&!pend.logo&&!busy.logo)LOGO=null;
+  if(ready)for(const k in fail)if(!busy[k]&&k!=='hh'&&!k.startsWith('pl:'))flush(k); // fehlgeschlagene Schreibvorgänge erneut versuchen
   if(!ready){ready=true;clearTimeout(to);setSync('Synchronisiert');Object.keys(pend).filter(k=>k!=='hh'&&!k.startsWith('pl:')).forEach(k=>flush(k))}
   cache();render();
  },()=>{clearTimeout(to);setSync('Offline, lokal gespeichert')});
@@ -1207,22 +1210,28 @@ async function calSave(){
  if(e.until&&e.until<e.date)e.until=null;if(e.rep==='none')e.until=null;
  const {src,orig}=e,doc={id:e.id,title:e.title,date:e.date,allDay:e.allDay,start:e.start,end:e.end,loc:e.loc,rep:e.rep,until:e.until,remind:e.remind,by:S.name||'',ts:Date.now()};
  if((src==='hh'&&!db)||(src==='firm'&&!tdb))return msg('Dafür brauchst du eine Verbindung zum Haushalt bzw. zur Firma.');
- try{await calWrite(src,doc);if(orig&&orig!==src)await calRemove(orig,e.id)} // erst neu speichern, dann alt löschen: nie ein Verlust
+ try{if(src==='me'&&orig&&orig!=='me'){EV[doc.id]=doc;cache();await col.doc('e'+doc.id).set(doc)}else await calWrite(src,doc);if(orig&&orig!==src)await calRemove(orig,e.id)} // erst neu speichern (direkt, nicht verzögert), dann alt löschen
  catch(err){return msg('Speichern fehlgeschlagen. Bist du online?')}
  calSel=e.date;calYm=ymOf(e.date);$('calDlg').close();render();
 }
 async function calDelete(){const e=calDraft;if(!e?.orig)return;try{await calRemove(e.orig,e.id)}catch(err){$('cMsg').textContent='Löschen fehlgeschlagen. Bist du online?';return}$('calDlg').close();render()}
 /* Import (nur lesen): geheime iCal-Links in settings.calSrc, Ergebnis nur lokal in localStorage['jp-ics:<uid>'], nie in der DB */
-let ICS=null,icsErr={},icsBusy=false;
+let ICS=null,icsErr={},icsBusy=false,icsAgain=false;
 const ICSK=()=>'jp-ics:'+me;
 function icsLoad(){try{ICS=JSON.parse(localStorage.getItem(ICSK())||'null')}catch(e){ICS=null}if(!ICS||typeof ICS!=='object')ICS={at:0,src:{}}}
 function calExt(){if(!me)return [];if(!ICS)icsLoad();return (S.calSrc||[]).flatMap(s=>(ICS.src[s.id]||[]).map((e,i)=>({...e,id:s.id+'_'+i,srcName:s.name,rep:'none'})))}
 async function icsSync(force){
- if(!sb||!me||icsBusy||!(S.calSrc||[]).length)return;if(!ICS)icsLoad();if(!force&&Date.now()-ICS.at<30*60e3)return;
- icsBusy=true;ICS.at=Date.now();icsErr={};
- for(const s of S.calSrc){try{const{data,error}=await sb.functions.invoke('jp-ics',{body:{url:s.url}});if(error||data?.error)icsErr[s.id]=data?.error||'fetch_failed';else ICS.src[s.id]=data.events||[]}catch(e){icsErr[s.id]='offline'}}
+ if(icsBusy){if(force)icsAgain=true;return}
+ if(!sb||!me||!(S.calSrc||[]).length)return;if(!ICS)icsLoad();if(!force&&Date.now()-ICS.at<30*60e3)return;
+ icsBusy=true;icsErr={};let ok=false;
+ for(const s of S.calSrc){try{const{data,error}=await sb.functions.invoke('jp-ics',{body:{url:s.url}});
+  if(error){let c=error.name==='FunctionsFetchError'?'offline':'fetch_failed';try{const j=await error.context?.json?.();if(j?.error)c=j.error}catch(e){}icsErr[s.id]=c}
+  else if(data?.error)icsErr[s.id]=data.error;else{ICS.src[s.id]=data.events||[];ok=true}}catch(e){icsErr[s.id]='offline'}}
+ if(ok)ICS.at=Date.now(); // nur nach Erfolg: offline wird beim nächsten Öffnen erneut versucht
  for(const k in ICS.src)if(!S.calSrc.some(s=>s.id===k))delete ICS.src[k];
- icsBusy=false;try{localStorage.setItem(ICSK(),JSON.stringify(ICS))}catch(e){}render();if($('wdlg').open&&draft?.type==='cal')rCfg();
+ icsBusy=false;try{localStorage.setItem(ICSK(),JSON.stringify(ICS))}catch(e){}render();
+ if($('wdlg').open&&draft?.type==='cal'){const n=$('icsName')?.value,u=$('icsUrl')?.value;rCfg();if($('icsName'))$('icsName').value=n||'';if($('icsUrl'))$('icsUrl').value=u||''} // Getipptes behalten
+ if(icsAgain){icsAgain=false;icsSync(true)}
 }
 const ICS_ERR={bad_url:'Das ist kein gültiger Link.',bad_host:'Nur Links von Google, iCloud oder Outlook.',not_ics:'Unter dem Link liegt kein Kalender.',too_big:'Der Kalender ist zu groß.',offline:'Keine Verbindung.'};
 function calCfgHtml(){if(!ICS)icsLoad();

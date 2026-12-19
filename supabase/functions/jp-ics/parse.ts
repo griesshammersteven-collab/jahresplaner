@@ -19,14 +19,19 @@ export function parseIcs(text: string, from: string, to: string, max = 2000): Oc
     const a = toWall(s.toJSDate()), b = e ? toWall(e.toJSDate()) : null;
     if (a.date >= from && a.date <= to) out.push({ title, date: a.date, allDay: false, start: a.time, end: b && b.date === a.date ? b.time : null, loc });
   };
-  for (const ve of comp.getAllSubcomponents('vevent')) {
+  // Ausnahmen (RECURRENCE-ID) einmal nach UID gruppieren: ical.js sucht sonst bei jedem Termin die ganze Datei ab
+  // (quadratisch, sprengt das CPU-Limit) und ordnet Ausnahmen nur nach Uhrzeit zu, nicht nach Serie.
+  const all = comp.getAllSubcomponents('vevent'), exc = new Map<string, any[]>();
+  for (const ve of all) if (ve.hasProperty('recurrence-id')) { const u = String(ve.getFirstPropertyValue('uid') || ''); exc.set(u, [...(exc.get(u) || []), ve]); }
+  let steps = 0;
+  for (const ve of all) {
     try {
-      const ev = new ICAL.Event(ve);
-      if (ev.isRecurrenceException()) continue; // wird über getOccurrenceDetails der Hauptserie geliefert
+      if (ve.hasProperty('recurrence-id')) continue; // wird über getOccurrenceDetails der Hauptserie geliefert
+      const ev = new ICAL.Event(ve, { strictExceptions: true, exceptions: exc.get(String(ve.getFirstPropertyValue('uid') || '')) || [] });
       const title = String(ev.summary || 'Termin'), loc = String(ev.location || '');
       if (!ev.isRecurring()) { push(title, loc, ev.startDate, ev.endDate); continue; }
       const it = ev.iterator();
-      for (let n = 0, next; (next = it.next()) && n < max; n++) {
+      for (let next; (next = it.next()) && out.length < max && steps++ < 200000;) { // nur Treffer zählen, Schritte separat begrenzt
         if (next.toString().slice(0, 10) > to) break;
         const det = ev.getOccurrenceDetails(next);
         if (det.startDate.toString() > endLimit && det.startDate.toString().slice(0, 10) > to) break;
