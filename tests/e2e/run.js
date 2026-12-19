@@ -209,6 +209,13 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   ok((await B.page.textContent('#pushBox')).includes('blockiert'), 'Blockierte Benachrichtigungen: Hinweis statt Button');
   await B.page.click('[data-a=lookClose]');
 
+  // --- Tipp auf Push-Nachricht: springt zum Widget (offene App und Kaltstart) ---
+  await A.page.evaluate(() => { location.hash = 'budget'; }); await wait(300);
+  await A.page.evaluate(() => { location.hash = 'w=supps'; }); await wait(800);
+  ok(await A.page.evaluate(() => location.hash === '#heute' && !!document.querySelector('.card.flash[data-w="supps"]')), 'Push-Tipp bei offener App: Heute, Supplements hervorgehoben');
+  await A.page.goto(BASE + '#w=supps'); await wait(1500);
+  ok(await A.page.evaluate(() => { const r = document.querySelector('.card[data-w="supps"]')?.getBoundingClientRect(); return location.hash === '#heute' && r && r.top < innerHeight && r.bottom > 0; }), 'Push-Tipp beim Kaltstart: Supplements im Bild');
+
   // --- Reload: bleibt angemeldet, Daten da ---
   await A.page.reload(); await wait(800);
   ok(await A.page.isHidden('#gate'), 'Nach Reload weiter angemeldet');

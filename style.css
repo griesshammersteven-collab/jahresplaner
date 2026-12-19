@@ -192,3 +192,8 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
 .hh{display:flex;gap:12px;align-items:center}
 label.btn{cursor:pointer}
 
+
+/* Sprung aus der Push-Nachricht: Widget kurz hervorheben */
+.card.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%,30%{box-shadow:0 0 0 2px var(--acc),0 0 28px color-mix(in srgb,var(--acc) 45%,transparent)}100%{box-shadow:none}}
+@media(prefers-reduced-motion:reduce){.card.flash{animation:none;outline:2px solid var(--acc);outline-offset:2px}}

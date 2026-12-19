@@ -500,7 +500,11 @@ function openLook(){
  setVal('nameIn',S.name||'');$('blurIn').value=S.blur??18;rHousehold();rPush();
  if(!$('look').open)$('look').showModal();
 }
-function route(){const h=location.hash.slice(1);view=['heute','budget','challenges','jahr'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);
+ if(h.startsWith('w=')){const id=decodeURIComponent(h.slice(2));history.replaceState(null,'','#heute');cur=todayK();view='heute';render();jumpTo(id);return} // aus der Push-Nachricht
+ view=['heute','budget','challenges','jahr'].includes(h)?h:(h==='plan'?'budget':'heute');render();if(h!=='plan')window.scrollTo(0,0)}
+function jumpTo(id){const el=[...document.querySelectorAll('.card[data-w]')].find(e=>e.dataset.w===id);if(!el)return window.scrollTo(0,0);
+ el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
 addEventListener('hashchange',route);
 
 /* ---------- Coach ---------- */

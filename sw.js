@@ -1,5 +1,5 @@
 /* Jahresplaner Service Worker: App-Shell offline, Supabase-Anfragen laufen nie über den Cache. */
-const VERSION = 'jp-v4';
+const VERSION = 'jp-v5';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'vendor/supabase.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'fonts/manrope-latin-wght-normal.woff2', 'fonts/manrope-latin-ext-wght-normal.woff2'];
@@ -31,7 +31,7 @@ self.addEventListener('push', (e) => {
   let p = {};
   try { p = e.data ? e.data.json() : {}; } catch (_) { p = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(p.title || 'Jahresplaner', {
-    body: p.body || '', tag: p.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: p.url || './#heute' },
+    body: p.body || '', tag: p.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: p.tag ? './#w=' + encodeURIComponent(p.tag) : (p.url || './#heute') }, // tag = Widget-ID: Tipp springt zum Widget
   }));
 });
 
