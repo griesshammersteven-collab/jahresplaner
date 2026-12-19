@@ -277,6 +277,8 @@ const ok = (c, msg) => { console.log((c ? '✅ ' : '❌ ') + msg); if (!c) proce
   // --- Erinnerungen: Uhrzeit pro Widget, Freischalten pro Gerät ---
   await A.page.click('[data-a=wcfg][data-k=water]'); await wait(200);
   ok(await A.page.isVisible('#wdlg [data-dr]'), 'Wasser-Widget hat ein Feld "Erinnerung um"');
+  const lock = await A.page.evaluate(() => { const y0 = scrollY; window.scrollBy(0, 400); const moved = scrollY !== y0; return { ov: getComputedStyle(document.documentElement).overflow, moved }; });
+  ok(lock.ov === 'hidden' && !lock.moved, 'Dialog offen: Hintergrund scrollt nicht mit (' + JSON.stringify(lock) + ')');
   await A.page.fill('#wdlg [data-dr]', '20:00'); await A.page.click('#wdlg [data-a=wsave]'); await wait(800);
   const wa = (DB.ud[DB.sess.steven + '/settings'].data.widgets || []).find((w) => w.id === 'water');
   ok(wa && wa.remind === '20:00', 'Erinnerung 20:00 am Wasser-Widget gespeichert (' + (wa && wa.remind) + ')');

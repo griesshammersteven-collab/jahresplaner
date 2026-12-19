@@ -369,7 +369,7 @@ function rCoach(){
 }
 
 /* ---------- Widget-Einstellungen ---------- */
-function openCfg(w){draft=structuredClone(w);rCfg();if(!$('wdlg').open){$('wdlg').showModal();const h=$('wbody').querySelector('h2');h?.setAttribute('tabindex','-1');h?.focus()}}
+function openCfg(w){draft=structuredClone(w);rCfg();if(!$('wdlg').open){$('wdlg').showModal();const h=$('wbody').querySelector('h2');h?.setAttribute('tabindex','-1');h?.focus({preventScroll:true})}}
 function rCfg(){
  const w=draft,T=WT[w.type],c=w.cfg;
  const f=([k,l,t,o])=>{const v=c[k];

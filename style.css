@@ -244,3 +244,7 @@ details.more>summary::after{content:' ▾';color:var(--mut)}
 details.more[open]>summary::after{content:' ▴'}
 dialog.player{overflow-y:auto}
 @media(max-height:700px){.pl-fig{height:20dvh}.pl-ring{width:100px;height:100px}.pl-ring b{font-size:32px}.pl-reps{font-size:46px}.pl-tips{font-size:13px}.pl-name{font-size:19px}#spPlayer{gap:6px}}
+
+/* Offener Dialog: Seite dahinter scrollt nicht mit (auch iOS) */
+html:has(dialog[open]),html:has(dialog[open]) body{overflow:hidden}
+dialog{overscroll-behavior:contain}
