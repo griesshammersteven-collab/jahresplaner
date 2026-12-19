@@ -17,7 +17,7 @@ Nutzung privat zu zweit: jede Person hat ein eigenes Konto, beide teilen sich ei
 
 **Offen:**
 1. Aufs Handy installieren (iPhone Safari → Teilen → Zum Home-Bildschirm), mit Frau einrichten.
-2. Push-Erinnerungen: live und auf dem iPhone abgenommen (19.12., Apple-Push, Lauf 16:15 → sent=1). Offen: prüfen, ob der Tipp auf die Nachricht die App auf "Heute" öffnet. Bewusst aufgeschobene Kleinigkeiten aus dem Review: 23:56 bis 23:59 feuert nie, keine Wiederholung bei Sendefehlern, "Aktiv"-Status kann veralten, 403-Geräte werden nicht gelöscht. Spec/Plan in `docs/superpowers/`.
+2. Push-Erinnerungen: live und auf dem iPhone abgenommen (19.12., Apple-Push, Lauf 16:15 → sent=1). Tipp auf die Nachricht öffnet "Heute" (geprüft). Bewusst aufgeschobene Kleinigkeiten aus dem Review: 23:56 bis 23:59 feuert nie, keine Wiederholung bei Sendefehlern, "Aktiv"-Status kann veralten, 403-Geräte werden nicht gelöscht. Spec/Plan in `docs/superpowers/`.
 
 **Später / optional:**
 - **KI-Coach** (Steven: "erst ohne, später nach"). Code ist schon da (`runCoach` in app.js, Tab ausgeblendet, `sample=null`). Plan: Supabase Edge Function mit Anthropic-API-Key als Secret, die den Prompt annimmt; Client ruft sie mit dem User-JWT auf. Dann `sample` auf diese Funktion mappen, Nav-Link `#coach` und `'coach'` in `route()` wieder rein. Aktuelles Modell nehmen.
