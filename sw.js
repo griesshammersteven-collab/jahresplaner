@@ -31,7 +31,7 @@ self.addEventListener('push', (e) => {
   let p = {};
   try { p = e.data ? e.data.json() : {}; } catch (_) { p = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(p.title || 'Jahresplaner', {
-    body: p.body || '', tag: p.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: p.tag ? './#w=' + encodeURIComponent(p.tag) : (p.url || './#heute') }, // tag = Widget-ID: Tipp springt zum Widget
+    body: p.body || '', tag: p.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: p.tag && !String(p.tag).startsWith('ev:') ? './#w=' + encodeURIComponent(p.tag) : (p.url || './#heute') }, // Widget: springt zum Widget, Termin (ev:): öffnet den Tag
   }));
 });
 

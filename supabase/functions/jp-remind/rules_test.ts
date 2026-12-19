@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { DEFAULT_TITLES, due, pickNew, reminder, weekDays, type Ctx, type Widget } from './rules.ts';
+import { DEFAULT_TITLES, due, eventReminders, pickNew, reminder, weekDays, type Ctx, type Widget } from './rules.ts';
 
 const SAT = '2026-12-19', MON = '2026-12-14', UID = 'u1';
 const ctx = (p: Partial<Ctx> = {}): Ctx => ({ today: SAT, day: {}, week: {}, chals: [], plogs: [], uid: UID, ...p });
@@ -105,4 +105,22 @@ Deno.test('Vertrieb: Rest bis Tagesziel, nichts bei erreicht', () => {
     assertEquals(r?.title, titles[t]);
     assertEquals(reminder(w(t, { goal: 20 }, { id: t }), ctx({ day: { c: { [t]: 20 } } })), null);
   }
+});
+Deno.test('Termine: Erinnerung im Fenster, Dedupe-ID, Text, Link zum Tag', () => {
+  const e = { id: 'k1', title: 'Elternabend', date: SAT, allDay: false, start: '19:00', end: '20:30', loc: 'Schule', rep: 'none', remind: 60 };
+  const r = eventReminders([e], SAT, 18 * 60 + 3);
+  assertEquals(r, [{ id: 'ev:k1:' + SAT, title: 'Elternabend', body: 'Heute 19:00 Uhr · Schule', url: './#d=' + SAT }]);
+  assertEquals(eventReminders([e], SAT, 17 * 60 + 55), []);            // zu früh
+  assertEquals(eventReminders([e], SAT, 18 * 60 + 11), []);            // Fenster (10 Min) vorbei
+  assertEquals(eventReminders([{ ...e, remind: null }], SAT, 18 * 60 + 3), []);
+  assertEquals(eventReminders([{ ...e, date: '2026-12-18' }], SAT, 18 * 60 + 3), []); // vergangen
+});
+Deno.test('Termine: 1 Tag vorher, ganztägig, wöchentlich', () => {
+  const e = { id: 'k2', title: 'Zahnarzt', date: '2026-12-20', allDay: false, start: '08:00', rep: 'none', remind: 1440 };
+  assertEquals(eventReminders([e], SAT, 8 * 60)[0]?.body, 'Morgen 08:00 Uhr');
+  const g = { id: 'k3', title: 'Urlaub', date: '2026-12-20', allDay: true, rep: 'none', remind: 1440 };
+  assertEquals(eventReminders([g], SAT, 18 * 60 + 2)[0]?.body, 'Morgen ganztägig');
+  const wk = { id: 'k4', title: 'Training', date: '2026-12-05', allDay: false, start: '10:00', rep: 'weekly', remind: 15 };
+  assertEquals(eventReminders([wk], SAT, 9 * 60 + 45)[0]?.id, 'ev:k4:' + SAT);
+  assertEquals(eventReminders([{ ...wk, until: '2026-12-12' }], SAT, 9 * 60 + 45), []);
 });

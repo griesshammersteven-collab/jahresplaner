@@ -112,3 +112,50 @@ export function weekDays(today: string): string[] {
   const t = parse(today), n = dow(today);
   return Array.from({ length: n + 1 }, (_, i) => new Date(t - (n - i) * 864e5).toISOString().slice(0, 10));
 }
+
+/* ---------- Termine (Kalender-Widget). ponytail: occurrences/reminderAt sind eine Kopie aus cal.js ---------- */
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const keyOf = (t: number) => { const d = new Date(t); return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()); };
+const addD = (k: string, n: number) => keyOf(parse(k) + n * 864e5);
+const dimOf = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const minsOf = (hm: string) => { const [h, m] = String(hm || '0:0').split(':').map(Number); return h * 60 + m; };
+
+export function occurrences(events: any[], from: string, to: string): { ev: any; date: string }[] {
+  const out: { ev: any; date: string }[] = [];
+  for (const ev of events || []) {
+    if (!ev?.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) continue;
+    const end = ev.until && ev.until < to ? ev.until : to, push = (k: string) => { if (k >= from && k <= end && k >= ev.date) out.push({ ev, date: k }); };
+    const rep = ev.rep || 'none';
+    if (rep === 'none') push(ev.date);
+    else if (rep === 'daily' || rep === 'weekly') {
+      const step = rep === 'daily' ? 1 : 7, d0 = diff(ev.date, from);
+      for (let k = addD(ev.date, d0 > 0 ? Math.ceil(d0 / step) * step : 0); k <= end; k = addD(k, step)) push(k);
+    } else {
+      const [y0, m0, d] = ev.date.split('-').map(Number), ye = +end.slice(0, 4);
+      if (rep === 'monthly') for (let y = Math.max(y0, +from.slice(0, 4)), m = y === y0 ? m0 : 1; y <= ye; m === 12 ? (m = 1, y++) : m++) {
+        if (d <= dimOf(y, m)) push(y + '-' + pad2(m) + '-' + pad2(d));
+      }
+      if (rep === 'yearly') for (let y = Math.max(y0, +from.slice(0, 4)); y <= ye; y++) if (d <= dimOf(y, m0)) push(y + '-' + pad2(m0) + '-' + pad2(d));
+    }
+  }
+  return out;
+}
+export function reminderAt(ev: any, date: string): string | null {
+  if (!ev?.remind) return null;
+  if (ev.allDay) return ev.remind >= 1440 ? addD(date, -1) + ' 18:00' : date + ' 08:00';
+  const t = minsOf(ev.start) - ev.remind, dd = Math.floor(t / 1440), r = t - dd * 1440;
+  return addD(date, dd) + ' ' + pad2(Math.floor(r / 60)) + ':' + pad2(r % 60);
+}
+/** Fällige Termin-Erinnerungen: Zeitpunkt heute im Fenster (nowMin - win, nowMin]. id dient als Dedupe-Schlüssel. */
+export function eventReminders(events: any[], today: string, nowMin: number, win = 10) {
+  const out: { id: string; title: string; body: string; url: string }[] = [];
+  for (const { ev, date } of occurrences(events, today, addD(today, 1))) {
+    const at = reminderAt(ev, date);
+    if (!at || at.slice(0, 10) !== today) continue;
+    const m = minsOf(at.slice(11));
+    if (!(nowMin - win < m && m <= nowMin)) continue;
+    const when = (date === today ? 'Heute' : 'Morgen') + (ev.allDay ? ' ganztägig' : ' ' + ev.start + ' Uhr');
+    out.push({ id: 'ev:' + ev.id + ':' + date, title: ev.title || 'Termin', body: when + (ev.loc ? ' · ' + ev.loc : ''), url: './#d=' + date });
+  }
+  return out;
+}

@@ -2,7 +2,7 @@
 // und schickt Web-Push an die Geräte der Person. Schlüssel liegen im Supabase Vault (rpc jp_push_config).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { due, pickNew, reminder, weekDays, type Widget } from './rules.ts';
+import { due, eventReminders, pickNew, reminder, weekDays, type Widget } from './rules.ts';
 
 const SUBJECT = 'https://griesshammersteven-collab.github.io/jahresplaner/';
 const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
@@ -35,7 +35,12 @@ Deno.serve(async (req) => {
   for (const { user_id: uid, data: S } of settings) try {
     const br = (w: any) => w.br || (['calls', 'appts', 'deals', 'refs'].includes(w.type) ? 'sales' : ['hours', 'offers', 'revenue', 'ffocus'].includes(w.type) ? 'craft' : null);
     const widgets = ((S?.widgets || []) as Widget[]).filter((w: any) => w.on !== false && (w.m !== 'f' || (S?.firm?.on && (!br(w) || br(w) === (S.firm.branch || 'sales')))) && due(w.remind, nowMin));
-    if (!widgets.length) continue;
+    // Termine (Kalender): eigener Durchlauf, unabhängig von den Widget-Uhrzeiten. Nur Termine mit Erinnerung laden.
+    const mem = must(await db.from('jp_members').select('household_id').eq('user_id', uid)) as any[];
+    const own = must(await db.from('jp_user_docs').select('id,data').eq('user_id', uid).like('id', 'e%').not('data->>remind', 'is', null)) as any[];
+    const shared = mem.length ? must(await db.from('jp_hh_docs').select('id,data').in('household_id', mem.map((m) => m.household_id)).eq('coll', 'cal').not('data->>remind', 'is', null)) as any[] : [];
+    const evMsgs = eventReminders([...own.map((r) => ({ ...r.data, id: r.id.slice(1) })), ...shared.map((r) => ({ ...r.data, id: r.id }))], today, nowMin);
+    if (!widgets.length && !evMsgs.length) continue;
     const days = weekDays(today);
     const docs = must(await db.from('jp_user_docs').select('id,data').eq('user_id', uid).in('id', days.map((d) => 'd' + d))) as any[];
     const week = Object.fromEntries(docs.map((d) => [d.id.slice(1), d.data]));
@@ -52,13 +57,14 @@ Deno.serve(async (req) => {
     const offers = widgets.some((w) => w.type === 'offers')
       ? (must(await db.from('jp_user_docs').select('data').eq('user_id', uid).like('id', 'o%')) as any[]).map((r) => r.data) : [];
     const ctx = { today, day: week[today] || {}, week, chals, plogs, uid, offers };
-    const msgs = new Map(widgets.map((w) => [w.id, reminder(w, ctx)] as const).filter(([, m]) => m));
+    const msgs = new Map<string, any>(widgets.map((w) => [w.id, reminder(w, ctx)] as const).filter(([, m]) => m));
+    for (const e of evMsgs) msgs.set(e.id, { title: e.title, body: e.body, url: e.url });
     out.due += msgs.size;
     if (!msgs.size) continue;
     const ins = must(await db.from('jp_push_sent').upsert([...msgs.keys()].map((id) => ({ user_id: uid, widget_id: id, day: today })),
       { onConflict: 'user_id,widget_id,day', ignoreDuplicates: true }).select('widget_id')) as any[];
     for (const id of pickNew([...msgs.keys()], ins.map((r) => r.widget_id))) {
-      const m = msgs.get(id)!, payload = JSON.stringify({ ...m, tag: id, url: './#heute' });
+      const m = msgs.get(id)!, payload = JSON.stringify({ url: './#heute', ...m, tag: id });
       for (const s of subs.filter((s) => s.user_id === uid)) {
         try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, timeout: 10000 }); out.sent++; }
         catch (e: any) {
